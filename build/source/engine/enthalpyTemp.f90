@@ -28,7 +28,7 @@ USE multiconst, only: gravity, &                          ! gravitational accele
                       LH_fus                              ! latent heat of fusion (J kg-1)
 
 ! data types
-USE nrtype
+USE nr_type
 USE data_types,only:var_iLength                    ! var(:)%dat(:)
 USE data_types,only:var_dLength                    ! var(:)%dat(:)
 USE data_types,only:zLookup                        ! z(:)%var(:)%lookup(:)
@@ -90,7 +90,7 @@ attributes(device) subroutine T2H_lookup_snWat(snowfrz_scale,                   
                            h_lookup,t_lookup)
   ! -------------------------------------------------------------------------------------------------------------------------
   ! downwind routines 
-  USE nr_utility_module,only:arth                       ! use to build vectors with regular increments
+  USE nr_utils_module,only:arth                       ! use to build vectors with regular increments
   USE spline_int_module,only:spline,splint              ! use for cubic spline interpolation
   implicit none
   ! -------------------------------------------------------------------------------------------------------------------------
@@ -146,7 +146,7 @@ subroutine T2L_lookup_soil(nSoil,                         &  ! intent(in):    nu
                            err,message)
   ! -------------------------------------------------------------------------------------------------------------------------
   ! downwind routines                    
-  USE nr_utility_module,only:arth                       ! use to build vectors with regular increments
+  USE nr_utils_module,only:arth                       ! use to build vectors with regular increments
   USE spline_int_module,only:spline,splint              ! use for cubic spline interpolation
   USE soil_utils_module,only:volFracLiq                 ! use to compute the volumetric fraction of liquid water
   implicit none
@@ -299,6 +299,7 @@ attributes(device) subroutine T2L_lookup_soil_device(snowfrz_scale,theta_sat_,th
 
   ! loop through soil layers
   do iSoil=1,nSoil
+    print*, iSoil
 
     ! -----
     ! * make association to variables in the data structures...
@@ -353,6 +354,7 @@ attributes(device) subroutine T2L_lookup_soil_device(snowfrz_scale,theta_sat_,th
   
         end do  ! numerical integration
       end do  ! loop through lookup table
+      print*, 'spline', iSoil
 
       ! use cubic spline interpolation to obtain integral values at the desired values of temperature
       call spline(temperature(:,iSoil),psiLiq_int(:,iSoil),1.e30_rkind,1.e30_rkind,deriv2(:,iSoil))  ! get the second derivatives

@@ -2,7 +2,7 @@
 module eval8summaWithPrime_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! access missing values
 USE globalData,only:integerMissing  ! missing integer
@@ -172,17 +172,17 @@ subroutine eval8summaWithPrime(&
   type(decisions_device) :: decisions
   type(veg_parameters) :: veg_param
   type(zLookup_device),      intent(in)  :: lookup_data                 ! lookup tables
-  type(type_data_device),        intent(in)  :: type_data                   ! type of vegetation and soil
-  type(attr_data_device),        intent(in)  :: attr_data                   ! spatial attributes
-  type(mpar_data_device),  intent(in)  :: mpar_data                   ! model parameters
-  type(forc_data_device),        intent(in)  :: forc_data                   ! model forcing data
-  type(bvar_data_device),  intent(in)  :: bvar_data                   ! model variables for the local basin
-  type(prog_data_device),  intent(in)  :: prog_data                   ! prognostic variables for a local HRU
+  type(var_i_device),        intent(in)  :: type_data                   ! type of vegetation and soil
+  type(var_d_device),        intent(in)  :: attr_data                   ! spatial attributes
+  type(var_dlength_device),  intent(in)  :: mpar_data                   ! model parameters
+  type(var_d_device),        intent(in)  :: forc_data                   ! model forcing data
+  type(var_dlength_device),  intent(in)  :: bvar_data                   ! model variables for the local basin
+  type(var_dlength_device),  intent(in)  :: prog_data                   ! prognostic variables for a local HRU
    ! output: data structures
-  type(indx_data_device),intent(inout) :: indx_data                   ! indices defining model states and layers
-  type(diag_data_device),intent(inout) :: diag_data                   ! diagnostic variables for a local HRU
-  type(flux_data_device),intent(inout) :: flux_data                   ! model fluxes for a local HRU
-  type(deriv_data_device),intent(inout) :: deriv_data                  ! derivatives in model fluxes w.r.t. relevant state variables
+  type(var_ilength_device),intent(inout) :: indx_data                   ! indices defining model states and layers
+  type(var_dlength_device),intent(inout) :: diag_data                   ! diagnostic variables for a local HRU
+  type(var_dlength_index_device),intent(inout) :: flux_data                   ! model fluxes for a local HRU
+  type(var_dlength_device),intent(inout) :: deriv_data                  ! derivatives in model fluxes w.r.t. relevant state variables
   ! input-output: values needed in case canopy gets buried
   real(rkind),intent(inout),device       :: scalarCanopyEnthalpyTrial(:)   ! trial value for enthalpy of the vegetation canopy (J m-3)
   real(rkind),intent(inout),device       :: scalarCanopyTempTrial(:)       ! trial value for temperature of the vegetation canopy (K)
@@ -384,46 +384,46 @@ end if
     ixNrgConserv              => model_decisions(iLookDECISIONS%nrgConserv)%iDecision      ,& ! intent(in):  [i4b]    choice of variable in either energy backward Euler residual or IDA state variable
     ixRichards                => model_decisions(iLookDECISIONS%f_Richards)%iDecision      ,& ! intent(in):  [i4b]    index of the form of Richards' equation
     ! snow parameters
-    snowfrz_scale             => mpar_data%snowfrz_scale_            ,& ! intent(in):  [dp]     scaling parameter for the snow freezing curve (K-1)
+    snowfrz_scale             => mpar_data%var(iLookPARAM%snowfrz_scale)%dat(1,:)            ,& ! intent(in):  [dp]     scaling parameter for the snow freezing curve (K-1)
     ! soil parameters
-    theta_sat                 => mpar_data%theta_sat_                   ,& ! intent(in):  [dp(:)]  soil porosity (-)
-    specificStorage           => mpar_data%specificStorage_          ,& ! intent(in):  [dp]     specific storage coefficient (m-1)
+    theta_sat                 => mpar_data%var(iLookPARAM%theta_sat)%dat                   ,& ! intent(in):  [dp(:)]  soil porosity (-)
+    specificStorage           => mpar_data%var(iLookPARAM%specificStorage)%dat(1,:)          ,& ! intent(in):  [dp]     specific storage coefficient (m-1)
     ! canopy and layer depth
-    canopyDepth               => diag_data%scalarCanopyDepth         ,& ! intent(in):  [dp   ]  canopy depth (m)
-    mLayerDepth               => prog_data%mLayerDepth                  ,& ! intent(in):  [dp(:)]  depth of each layer in the snow-soil sub-domain (m)
+    canopyDepth               => diag_data%var(iLookDIAG%scalarCanopyDepth)%dat(1,:)         ,& ! intent(in):  [dp   ]  canopy depth (m)
+    mLayerDepth               => prog_data%var(iLookPROG%mLayerDepth)%dat                  ,& ! intent(in):  [dp(:)]  depth of each layer in the snow-soil sub-domain (m)
     ! model diagnostic variables, will be updated before used
-    scalarFracLiqVeg          => diag_data%scalarFracLiqVeg          ,& ! intent(in):  [dp]     fraction of liquid water on vegetation (-)
-    scalarSfcMeltPond         => prog_data%scalarSfcMeltPond         ,& ! intent(in):  [dp]     ponded water caused by melt of the "snow without a layer" (kg m-2)
-    mLayerFracLiqSnow         => diag_data%mLayerFracLiqSnow            ,& ! intent(in):  [dp(:)]  fraction of liquid water in each snow layer (-)
+    scalarFracLiqVeg          => diag_data%var(iLookDIAG%scalarFracLiqVeg)%dat(1,:)          ,& ! intent(in):  [dp]     fraction of liquid water on vegetation (-)
+    scalarSfcMeltPond         => prog_data%var(iLookPROG%scalarSfcMeltPond)%dat(1,:)         ,& ! intent(in):  [dp]     ponded water caused by melt of the "snow without a layer" (kg m-2)
+    mLayerFracLiqSnow         => diag_data%var(iLookDIAG%mLayerFracLiqSnow)%dat            ,& ! intent(in):  [dp(:)]  fraction of liquid water in each snow layer (-)
     ! soil compression
-    scalarSoilCompress        => diag_data%scalarSoilCompress        ,& ! intent(in):  [dp]     total change in storage associated with compression of the soil matrix (kg m-2 s-1)
-    mLayerCompress            => diag_data%mLayerCompress               ,& ! intent(in):  [dp(:)]  change in volumetric water content due to compression of soil (s-1)
+    scalarSoilCompress        => diag_data%var(iLookDIAG%scalarSoilCompress)%dat(1,:)        ,& ! intent(in):  [dp]     total change in storage associated with compression of the soil matrix (kg m-2 s-1)
+    mLayerCompress            => diag_data%var(iLookDIAG%mLayerCompress)%dat               ,& ! intent(in):  [dp(:)]  change in volumetric water content due to compression of soil (s-1)
     ! derivatives
-    dTheta_dTkCanopy          => deriv_data%dTheta_dTkCanopy        ,& ! intent(in):  [dp]     derivative of volumetric liquid water content w.r.t. temperature
-    dVolTot_dPsi0             => deriv_data%dVolTot_dPsi0_m              ,& ! intent(in):  [dp(:)]  derivative in total water content w.r.t. total water matric potential
-    dCompress_dPsi            => deriv_data%dCompress_dPsi_m             ,& ! intent(in):  [dp(:)]  derivative in compressibility w.r.t. matric head (m-1)
-    mLayerdTheta_dTk          => deriv_data%mLayerdTheta_dTk_m           ,& ! intent(in):  [dp(:)]  derivative of volumetric liquid water content w.r.t. temperature
-    dVolHtCapBulk_dPsi0       => deriv_data%dVolHtCapBulk_dPsi0_m        ,& ! intent(out): [dp(:)]  derivative in bulk heat capacity w.r.t. matric potential
-    dVolHtCapBulk_dTheta      => deriv_data%dVolHtCapBulk_dTheta_m       ,& ! intent(out): [dp(:)]  derivative in bulk heat capacity w.r.t. volumetric water content
-    dVolHtCapBulk_dCanWat     => deriv_data%dVolHtCapBulk_dCanWat   ,& ! intent(out): [dp]     derivative in bulk heat capacity w.r.t. volumetric water content
-    dVolHtCapBulk_dTk         => deriv_data%dVolHtCapBulk_dTk_m          ,& ! intent(out): [dp(:)]  derivative in bulk heat capacity w.r.t. temperature
-    dVolHtCapBulk_dTkCanopy   => deriv_data%dVolHtCapBulk_dTkCanopy ,& ! intent(out): [dp]     derivative in bulk heat capacity w.r.t. temperature
-    dThermalC_dWatAbove       => deriv_data%dThermalC_dWatAbove_m        ,& ! intent(out): [dp(:)]  derivative in the thermal conductivity w.r.t. water state in the layer above
-    dThermalC_dWatBelow       => deriv_data%dThermalC_dWatBelow_m        ,& ! intent(out): [dp(:)]  derivative in the thermal conductivity w.r.t. water state in the layer above
-    dThermalC_dTempAbove      => deriv_data%dThermalC_dTempAbove_m       ,& ! intent(out): [dp(:)]  derivative in the thermal conductivity w.r.t. energy state in the layer above
-    dThermalC_dTempBelow      => deriv_data%dThermalC_dTempBelow_m       ,& ! intent(out): [dp(:)]  derivative in the thermal conductivity w.r.t. energy state in the layer above
-    dCm_dPsi0                 => deriv_data%dCm_dPsi0_m                  ,& ! intent(out): [dp(:)]  derivative in heat capacity w.r.t. matric potential (J kg-1 K-1)
-    dCm_dTk                   => deriv_data%dCm_dTk_m                    ,& ! intent(out): [dp(:)]  derivative in heat capacity w.r.t. temperature (J kg-1 K-2)
-    dCm_dTkCanopy             => deriv_data%dCm_dTkCanopy           ,& ! intent(out): [dp   ]  derivative in heat capacity w.r.t. canopy temperature (J kg-1 K-2)
+    dTheta_dTkCanopy          => deriv_data%var(iLookDERIV%dTheta_dTkCanopy)%dat(1,:)        ,& ! intent(in):  [dp]     derivative of volumetric liquid water content w.r.t. temperature
+    dVolTot_dPsi0             => deriv_data%var(iLookDERIV%dVolTot_dPsi0)%dat              ,& ! intent(in):  [dp(:)]  derivative in total water content w.r.t. total water matric potential
+    dCompress_dPsi            => deriv_data%var(iLookDERIV%dCompress_dPsi)%dat             ,& ! intent(in):  [dp(:)]  derivative in compressibility w.r.t. matric head (m-1)
+    mLayerdTheta_dTk          => deriv_data%var(iLookDERIV%mLayerdTheta_dTk)%dat           ,& ! intent(in):  [dp(:)]  derivative of volumetric liquid water content w.r.t. temperature
+    dVolHtCapBulk_dPsi0       => deriv_data%var(iLookDERIV%dVolHtCapBulk_dPsi0)%dat        ,& ! intent(out): [dp(:)]  derivative in bulk heat capacity w.r.t. matric potential
+    dVolHtCapBulk_dTheta      => deriv_data%var(iLookDERIV%dVolHtCapBulk_dTheta)%dat       ,& ! intent(out): [dp(:)]  derivative in bulk heat capacity w.r.t. volumetric water content
+    dVolHtCapBulk_dCanWat     => deriv_data%var(iLookDERIV%dVolHtCapBulk_dCanWat)%dat(1,:)   ,& ! intent(out): [dp]     derivative in bulk heat capacity w.r.t. volumetric water content
+    dVolHtCapBulk_dTk         => deriv_data%var(iLookDERIV%dVolHtCapBulk_dTk)%dat          ,& ! intent(out): [dp(:)]  derivative in bulk heat capacity w.r.t. temperature
+    dVolHtCapBulk_dTkCanopy   => deriv_data%var(iLookDERIV%dVolHtCapBulk_dTkCanopy)%dat(1,:) ,& ! intent(out): [dp]     derivative in bulk heat capacity w.r.t. temperature
+    dThermalC_dWatAbove       => deriv_data%var(iLookDERIV%dThermalC_dWatAbove)%dat        ,& ! intent(out): [dp(:)]  derivative in the thermal conductivity w.r.t. water state in the layer above
+    dThermalC_dWatBelow       => deriv_data%var(iLookDERIV%dThermalC_dWatBelow)%dat        ,& ! intent(out): [dp(:)]  derivative in the thermal conductivity w.r.t. water state in the layer above
+    dThermalC_dTempAbove      => deriv_data%var(iLookDERIV%dThermalC_dTempAbove)%dat       ,& ! intent(out): [dp(:)]  derivative in the thermal conductivity w.r.t. energy state in the layer above
+    dThermalC_dTempBelow      => deriv_data%var(iLookDERIV%dThermalC_dTempBelow)%dat       ,& ! intent(out): [dp(:)]  derivative in the thermal conductivity w.r.t. energy state in the layer above
+    dCm_dPsi0                 => deriv_data%var(iLookDERIV%dCm_dPsi0)%dat                  ,& ! intent(out): [dp(:)]  derivative in heat capacity w.r.t. matric potential (J kg-1 K-1)
+    dCm_dTk                   => deriv_data%var(iLookDERIV%dCm_dTk)%dat                    ,& ! intent(out): [dp(:)]  derivative in heat capacity w.r.t. temperature (J kg-1 K-2)
+    dCm_dTkCanopy             => deriv_data%var(iLookDERIV%dCm_dTkCanopy)%dat(1,:)           ,& ! intent(out): [dp   ]  derivative in heat capacity w.r.t. canopy temperature (J kg-1 K-2)
     ! mapping
     ! ixMapFull2Subset          => indx_data_d%ixMapFull2Subset            ,& ! intent(in):  [i4b(:)] mapping of full state vector to the state subset
-    ixControlVolume           => indx_data%ixControlVolume             ,& ! intent(in):  [i4b(:)] index of control volume for different domains (veg, snow, soil)
+    ixControlVolume           => indx_data%var(iLookINDEX%ixControlVolume)%dat             ,& ! intent(in):  [i4b(:)] index of control volume for different domains (veg, snow, soil)
     ! heat capacity
-    heatCapVegTrial           => diag_data%scalarBulkVolHeatCapVeg   ,& ! intent(out): [dp]     volumetric heat capacity of vegetation canopy
-    mLayerHeatCapTrial        => diag_data%mLayerVolHtCapBulk           ,& ! intent(out): [dp(:)]  heat capacity for snow and soil
+    heatCapVegTrial           => diag_data%var(iLookDIAG%scalarBulkVolHeatCapVeg)%dat(1,:)   ,& ! intent(out): [dp]     volumetric heat capacity of vegetation canopy
+    mLayerHeatCapTrial        => diag_data%var(iLookDIAG%mLayerVolHtCapBulk)%dat           ,& ! intent(out): [dp(:)]  heat capacity for snow and soil
     ! Cm
-    scalarCanopyCmTrial       => diag_data%scalarCanopyCm            ,& ! intent(out): [dp]    Cm of the canopy
-    mLayerCmTrial             => diag_data%mLayerCm                      & ! intent(out): [dp(:)] Cm of snow and soil
+    scalarCanopyCmTrial       => diag_data%var(iLookDIAG%scalarCanopyCm)%dat(1,:)            ,& ! intent(out): [dp]    Cm of the canopy
+    mLayerCmTrial             => diag_data%var(iLookDIAG%mLayerCm)%dat                      & ! intent(out): [dp(:)] Cm of snow and soil
   ) ! association to variables in the data structures
     ! --------------------------------------------------------------------------------------------------------------------------------
     ! initialize error control
@@ -627,10 +627,12 @@ end if
     if(err/=0)then; message=trim(message)//trim(cmessage); return; end if  ! (check for errors)
 
     if(updateStateCp)then
+      associate(maxMassVegetation => mpar_data%var(iLookPARAM%maxMassVegetation)%dat(1,:), &
+        specificHeatVeg => mpar_data%var(iLookPARAM%specificHeatVeg)%dat(1,:))
       ! *** compute volumetric heat capacity C_p
       call computHeatCapAnalytic_kernel<<<blocks,threads>>>(&
-      nGRU, nSoil,maxSnowLayers,&
-      nSnow, indx_data%ixDomainType, indx_data%ixControlVolume, indx_data%ixStateType, &
+      nGRU, maxSnowLayers,&
+      nSnow, indx_data%var(iLookINDEX%ixDomainType)%dat, ixControlVolume, indx_data%var(iLookINDEX%ixStateType)%dat, &
                   ! input: state variables
                   canopyDepth,             & ! intent(in):    canopy depth (m)
                   scalarCanopyIceTrial,    & ! intent(in):    trial value for mass of ice on the vegetation canopy (kg m-2)
@@ -648,7 +650,7 @@ end if
                   dVolTot_dPsi0,           & ! intent(in):    derivative in total water content w.r.t. total water matric potential (m-1)
                   ! input output data structures
                   ! mpar_data,               & ! intent(in):    model parameters
-                  mpar_data%specificHeatVeg_,mpar_data%maxMassVegetation_,mpar_data%soil_dens_intr_,mpar_data%theta_sat_, &
+                  specificHeatVeg,maxMassVegetation,mpar_data%var(iLookPARAM%soil_dens_intr)%dat,theta_sat, &
                   ! indx_data,               & ! intent(in):    model layer indices
                   ! output
                   heatCapVegTrial,         & ! intent(inout): volumetric heat capacity of vegetation canopy
@@ -660,13 +662,14 @@ end if
                   dVolHtCapBulk_dTkCanopy & ! intent(inout): derivative in bulk heat capacity w.r.t. temperature                  
                   ! output: error control
                   )                  ! intent(out):  error control
+                  end associate
       if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
 
       ! compute multiplier of state vector
       call computStatMult_kernel<<<blocks,threads>>>(&
-        nGRU,nSoil,maxSnowLayers, nLayers,&
+        nGRU,maxSnowLayers, nLayers,&
                     ! indx_data,          & ! intent(in):  indices defining model states and layers
-                    indx_data%ixSnowSoilNrg,indx_data%ixSnowSoilHyd,indx_data%ixStateType,&
+                    indx_data%var(iLookINDEX%ixSnowSoilNrg)%dat,indx_data%var(iLookINDEX%ixSnowSoilHyd)%dat,indx_data%var(iLookINDEX%ixStateType)%dat,&
                     ! input
                     heatCapVegTrial,    & ! intent(in):  volumetric heat capacity of vegetation canopy
                     mLayerHeatCapTrial, & ! intent(in):  volumetric heat capacity of soil and snow
@@ -685,11 +688,13 @@ end if
 
     if(updateFluxCp)then
       ! update thermal conductivity
+      associate(nSoil => indx_data%var(iLookINDEX%nSoil)%dat(1,:), &
+        fixedThermalCond_snow => mpar_data%var(iLookPARAM%fixedThermalCond_snow)%dat(1,:))
       call computThermConduct_kernel<<<blocks,threads>>>(&
                           ! input: control variables
       nGRU,maxSnowLayers,&
                           nLayers,               & ! intent(in):    total number of layers
-                          indx_data%nSnow,indx_data%nSoil,indx_data%layerType,&
+                          nSnow,nSoil,indx_data%var(iLookINDEX%layerType)%dat,&
                           decisions%f_Richards,decisions%thCondSnow,decisions%thCondSoil,&
                           ! input: state variables
                           mLayerTempTrial,       & ! intent(in):    trial temperature of layer temperature (K)
@@ -701,16 +706,16 @@ end if
                           mLayerFracLiqSnow,     & ! intent(in):    fraction of liquid water (-)
                           ! input/output: data structures
                           ! mpar_data,             & ! intent(in):    model parameters
-                            mpar_data%fixedThermalCond_snow_,&
-  mpar_data%soil_dens_intr_,mpar_data%thCond_soil_,mpar_data%theta_sat_,mpar_data%frac_sand_,mpar_data%frac_silt_,mpar_data%frac_clay_,&
-  mpar_data%vGn_n_,mpar_data%vGn_alpha_,mpar_data%theta_res_,mpar_data%snowfrz_scale_,&
+                            fixedThermalCond_snow,&
+  mpar_data%var(iLookPARAM%soil_dens_intr)%dat,mpar_data%var(iLookPARAM%thCond_soil)%dat,theta_sat,mpar_data%var(iLookPARAM%frac_sand)%dat,mpar_data%var(iLookPARAM%frac_silt)%dat,mpar_data%var(iLookPARAM%frac_clay)%dat,&
+  mpar_data%var(iLookPARAM%vGn_n)%dat,mpar_data%var(iLookPARAM%vGn_alpha)%dat,mpar_data%var(iLookPARAM%theta_res)%dat,snowfrz_scale,&
 
                           ! indx_data,             & ! intent(in):    model layer indices
                           ! prog_data,             & ! intent(in):    model prognostic variables for a local HRU
-  prog_data%mLayerHeight,prog_data%iLayerHeight,&
+  prog_data%var(iLookPROG%mLayerHeight)%dat,prog_data%var(iLookPROG%iLayerHeight)%dat,&
 
                           ! diag_data,             & ! intent(inout): model diagnostic variables for a local HRU
-                            diag_data%scalarVGn_m,diag_data%mLayerThermalC,diag_data%iLayerThermalC,diag_data%mLayerVolFracAir,&
+                            diag_data%var(iLookDIAG%scalarVGn_m)%dat,diag_data%var(iLookDIAG%mLayerThermalC)%dat,diag_data%var(iLookDIAG%iLayerThermalC)%dat,diag_data%var(iLookDIAG%mLayerVolFracAir)%dat,&
 
                           ! output: derivative
                           dThermalC_dWatAbove,   & ! intent(out):   derivative in the thermal conductivity w.r.t. water state in the layer above
@@ -722,6 +727,7 @@ end if
                           ! output: error control
                           ! output: error control
                           )                   ! intent(out): error control
+                          end associate
       if(err/=0)then; err=55; message=trim(message)//trim(cmessage); return; end if
     else
       ! set flux heat capacity derivatives to 0 for constant through step
@@ -735,17 +741,17 @@ end if
     if(needStateCm)then
       ! compute C_m
       call computCm_kernel<<<blocks,threads>>>(&
-      nGRU,nSoil,maxSnowLayers,&
+      nGRU,maxSnowLayers,&
                  ! input: state variables
                  canopyDepth,               & ! intent(in):    canopy depth (m)
                  scalarCanopyTempTrial,     & ! intent(in):    trial value of canopy temperature (K)
                  mLayerTempTrial,           & ! intent(in):    trial value of layer temperature (K)
                  mLayerMatricHeadTrial,     & ! intent(in):    trial value for total water matric potential (-)
                  ! input data structures
-                 mpar_data%snowfrz_scale_,                 & ! intent(in):    model parameters
+                 snowfrz_scale,                 & ! intent(in):    model parameters
                 !  indx_data,                 & ! intent(in):    model layer indices
-                                       indx_data%nSnow, &
-                      indx_data%ixDomainType, indx_data%ixControlVolume, indx_data%ixStateType, &
+                                       nSnow, &
+                      indx_data%var(iLookINDEX%ixDomainType)%dat, ixControlVolume, indx_data%var(iLookINDEX%ixStateType)%dat, &
 
                  ! output
                  scalarCanopyCmTrial,       & ! intent(inout): Cm for vegetation (J kg K-1)
@@ -763,12 +769,15 @@ end if
     endif ! needStateCm
 
     ! save the number of flux calls per time step
-    indx_data%numberFluxCalc = indx_data%numberFluxCalc + 1
+    associate(numberFluxCalc => indx_data%var(iLookINDEX%numberFluxCalc)%dat(1,:))
 
     !$cuf kernel do(1) <<<*,*>>>
     do iGRU=1,nGRU
+      numberFluxCalc(iGRU) = numberFluxCalc(iGRU) + 1
+
       drainageMeltPond_d(iGRU) = scalarSfcMeltPond(iGRU)/dt
     end do
+    end associate
 
     ! compute the fluxes for a given state vector
     call computFlux(&
@@ -826,7 +835,6 @@ end if
     call soilCmpresPrime_kernel<<<blocks,threads>>>(&
     nGRU, maxSnowLayers,&
                     ! input:
-                    decisions%f_Richards,                             & ! intent(in):    choice of option for Richards' equation
                     nSoil,nSnow,nLayers,& ! intent(in):    start and end indices defining desired layers
                     mLayerMatricHeadPrime,         & ! intent(in):    matric head at the start of the time step (m s-1)
                     mLayerVolFracLiqTrial, & ! intent(in):    trial value for the volumetric liquid water content in each soil layer (-)

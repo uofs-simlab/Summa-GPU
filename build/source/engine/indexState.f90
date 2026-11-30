@@ -21,7 +21,7 @@
 module indexState_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! derived types to define the data structures
 USE data_types,only:var_ilength                            ! data vector with variable length dimension (i4b)
@@ -58,22 +58,39 @@ USE var_lookup,only:iLookINDEX      ! named variables for structure elements
 ! privacy
 implicit none
 private
-public::indexState,indexState_d
+public::indexState
 public::indexSplit
 public::indxSubset
+#ifdef _CUDA
+#define HDATTR attributes(host,device)
+#else
+#define HDATTR
+#endif
+
 contains
 
 
  ! **********************************************************************************************************
  ! public subroutine indexState: define list of indices for each state variable
  ! **********************************************************************************************************
- subroutine indexState(computeVegFlux,          & ! intent(in):    flag to denote if computing the vegetation flux
+ HDATTR subroutine indexState(computeVegFlux,          & ! intent(in):    flag to denote if computing the vegetation flux
                        includeAquifer,          & ! intent(in):    flag to denote if an aquifer is included
                        nSnow,nSoil,nLayers,     & ! intent(in):    number of snow and soil layers, and total number of layers
+#ifndef _CUDA
                        indx_data,               & ! intent(inout): indices defining model states and layers
                        err,message)               ! intent(out):   error control
+#else
+                       nCasNrg,nVegNrg,nVegMass,&
+                       nVegState,nNrgState,nWatState,&
+                       nMatState,nMassState,nState, &
+                       ixNrgCanair,ixNrgCanopy,ixHydCanopy, ixWatAquifer, &
+                       ixNrgLayer,ixHydLayer, &
+                       ixSoilState, ixAllState, ixLayerState, &
+                       ixControlVolume, ixDomainType, ixStateType, &
+                       err)               ! intent(out):   error control
+#endif
  ! provide access to the numerical recipes utility modules
- USE nr_utility_module,only:arth                           ! creates a sequence of numbers (start, incr, n)
+ USE nr_utils_module,only:arth                           ! creates a sequence of numbers (start, incr, n)
  implicit none
  ! --------------------------------------------------------------------------------------------------------------------------------
  ! --------------------------------------------------------------------------------------------------------------------------------
@@ -81,23 +98,37 @@ contains
  logical(lgt),intent(in)         :: computeVegFlux         ! flag to denote if computing the vegetation flux
  logical(lgt),intent(in)         :: includeAquifer         ! flag to denote if an aquifer is included
  integer(i4b),intent(in)         :: nSnow,nSoil,nLayers    ! number of snow and soil layers, and total number of layers
+#ifndef _CUDA
  type(var_ilength),intent(inout) :: indx_data              ! indices defining model states and layers
+#else
+ integer(i4b),intent(inout) :: nCasNrg,nVegNrg,nVegMass
+ integer(i4b),intent(inout) :: nVegState,nNrgState,nWatState
+ integer(i4b),intent(inout) :: nMatState,nMassState,nState
+ integer(i4b),intent(inout) :: ixNrgCanair,ixNrgCanopy,ixHydCanopy, ixWatAquifer
+ integer(i4b),intent(inout) :: ixNrgLayer(:), ixHydLayer(:)
+ integer(i4b),intent(inout) :: ixSoilState(:), ixAllState(:), ixLayerState(:)
+ integer(i4b),intent(inout) :: ixControlVolume(:), ixDomainType(:), ixStateType(:)
+#endif
  ! output: error control
  integer(i4b),intent(out)        :: err                    ! error code
+#ifndef _CUDA
  character(*),intent(out)        :: message                ! error message
  ! --------------------------------------------------------------------------------------------------------------------------------
  ! general local variables
  character(len=256)              :: cmessage               ! message of downwind routine
+#endif
  integer(i4b),parameter          :: nVarSnowSoil=2         ! number of state variables in the snow and soil domain (energy and total water/matric head)
  integer(i4b)                    :: nAquiferState          ! number of aquifer state variables
  ! indices of model state variables
  integer(i4b)                    :: ixTopNrg               ! index of upper-most energy state in the snow-soil subdomain
  integer(i4b)                    :: ixTopWat               ! index of upper-most total water state in the snow-soil subdomain
+ integer(i4b) :: iLayer
  ! --------------------------------------------------------------------------------------------------------------------------------
  ! make association with variables in the data structures
+#ifndef _CUDA
  associate(&
  ! number of state variables of different type
- nCasNrg       => indx_data%var(iLookINDEX%nCasNrg)%dat(1)   , & ! number of energy state variables for the canopy air space
+ nCasNrg       => indx_data%var(iLookINDEX%nVegNrg)%dat(1)   , & ! number of energy state variables for the canopy air space
  nVegNrg       => indx_data%var(iLookINDEX%nVegNrg)%dat(1)   , & ! number of energy state variables for the vegetation canopy
  nVegMass      => indx_data%var(iLookINDEX%nVegMass)%dat(1)  , & ! number of hydrology states for vegetation (mass of water)
  nVegState     => indx_data%var(iLookINDEX%nVegState)%dat(1) , & ! number of vegetation state variables
@@ -117,203 +148,13 @@ contains
  ixSoilState   => indx_data%var(iLookINDEX%ixSoilState)%dat  , & ! list of indices for all soil layers
  ixLayerState  => indx_data%var(iLookINDEX%ixLayerState)%dat   & ! list of indices for all model layers
  ) ! association to variables in the data structures
+#endif
  ! --------------------------------------------------------------------------------------------------------------------------------
  ! initialize error control
- err=0; message='indexState/'
-
- ! -----
- ! * define the number of state variables...
- ! -----------------------------------------
-
- ! define the number of vegetation state variables (defines position of snow-soil states in the state vector)
- if(computeVegFlux)then
-  nCasNrg   = 1
-  nVegNrg   = 1
-  nVegMass  = 1
-  nVegState = nCasNrg + nVegNrg + nVegMass
- else
-  nCasNrg   = 0
-  nVegNrg   = 0
-  nVegMass  = 0
-  nVegState = 0
- end if
-
- ! define the number of aquifer states
- nAquiferState = merge(1,0,includeAquifer)
-
- ! define the number state variables of different type
- nNrgState  = nCasNrg + nVegNrg + nLayers  ! number of energy state variables
- nWatState  = nSnow                        ! number of "total water" state variables -- will be modified later if using primary variable switching
- nMatState  = nSoil                        ! number of matric head state variables -- will be modified later if using primary variable switching
- nMassState = nVegMass                     ! number of mass state variables -- currently restricted to canopy water
-
- ! define the number of model state variables
-!  nState = nVegState + nLayers*nVarSnowSoil + nAquiferState  ! *nVarSnowSoil (both energy and total water)
-
- ! -----
- ! * define the indices of state variables WITHIN THE FULL STATE VECTOR...
- ! -----------------------------------------------------------------------
-
-!  ! define indices in the vegetation domain
-!  if(computeVegFlux)then
-!   ixNrgCanair = 1 ! indices IN THE FULL VECTOR for energy states in canopy air space domain  (-)
-!   ixNrgCanopy = 2 ! indices IN THE FULL VECTOR for energy states in the canopy domain        (-)
-!   ixHydCanopy = 3 ! indices IN THE FULL VECTOR for hydrology states in the canopy domain     (-)
-!  else
-!   ixNrgCanair = integerMissing
-!   ixNrgCanopy = integerMissing
-!   ixHydCanopy = integerMissing
-!  end if
-
-!  ! define the index of the top layer
-!  ! NOTE: local variables -- actual indices defined when building the state subset
-!  ixTopNrg = nVegState + 1                       ! energy
-!  ixTopWat = nVegState + 2                       ! total water (only snow)
-
-!  ! define the indices within the snow+soil domain
-!  ixNrgLayer = arth(ixTopNrg,nVarSnowSoil,nLayers)  ! energy
-!  ixHydLayer = arth(ixTopWat,nVarSnowSoil,nLayers)  ! total water
-
- ! define indices for the aquifer
-!  ixWatAquifer(1) = merge(nState, integerMissing, includeAquifer)
-
- ! -----
- ! * define the type of model states...
- ! ------------------------------------
-
- ! re-allocate index vectors for the full state vector (if needed)...
-!  call resizeIndx( (/iLookINDEX%ixMapFull2Subset, iLookINDEX%ixControlVolume, iLookINDEX%ixDomainType, iLookINDEX%ixStateType, iLookINDEX%ixAllState/), & ! desired variables
-!                   indx_data,  & ! data structure
-!                   nState,     & ! vector length
-!                   err,cmessage) ! error control
-!  if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
-
- ! make an association to the ALLOCATABLE variables in the data structures
- ! NOTE: we need to do this here since the size may have changed above
- associate(&
- ixControlVolume => indx_data%var(iLookINDEX%ixControlVolume)%dat , & ! index of control volume for different domains (veg, snow, soil)
- ixDomainType    => indx_data%var(iLookINDEX%ixDomainType)%dat    , & ! indices defining the type of the domain (iname_veg, iname_snow, iname_soil)
- ixStateType     => indx_data%var(iLookINDEX%ixStateType)%dat     , & ! indices defining the type of the state (iname_nrgLayer...)
- ixAllState      => indx_data%var(iLookINDEX%ixAllState)%dat        & ! list of indices for all model state variables
- )  ! making an association to variables in the data structures
-
- ! define indices for state variables
-!  ixAllState   = arth(1,1,nState)
-!  ixSoilState  = arth(1,1,nSoil)
-!  ixLayerState = arth(1,1,nLayers)
-
- ! define the state type for the vegetation canopy
-!  if(computeVegFlux)then
-!   ixStateType(ixNrgCanair) = iname_nrgCanair
-!   ixStateType(ixNrgCanopy) = iname_nrgCanopy
-!   ixStateType(ixHydCanopy) = iname_watCanopy
-!  endif
-
- ! define the state type for the snow+soil domain (energy)
-!  ixStateType(ixNrgLayer) = iname_nrgLayer
-
- ! define the state type for the snow+soil domain (hydrology)
-!  if(nSnow>0) ixStateType( ixHydLayer(      1:nSnow)   ) = iname_watLayer
-            !  ixStateType( ixHydLayer(nSnow+1:nLayers) ) = iname_matLayer ! refine later to be either iname_watLayer or iname_matLayer
-
- ! define the state type for the aquifer
-!  if(includeAquifer) ixStateType( ixWatAquifer(1) ) = iname_watAquifer
-
-!  ! define the domain type for vegetation
-!  if(computeVegFlux)then
-!   ixDomainType(ixNrgCanair) = iname_cas
-!   ixDomainType(ixNrgCanopy) = iname_veg
-!   ixDomainType(ixHydCanopy) = iname_veg
-!  endif
-
- ! define the domain type for snow
-!  if(nSnow>0)then
-!   ixDomainType( ixNrgLayer(1:nSnow) ) = iname_snow
-!   ixDomainType( ixHydLayer(1:nSnow) ) = iname_snow
-!  endif
-
- ! define the domain type for soil
-!  ixDomainType( ixNrgLayer(nSnow+1:nLayers) ) = iname_soil
-!  ixDomainType( ixHydLayer(nSnow+1:nLayers) ) = iname_soil
-
- ! define the domain type for the aquifer
-!  if(includeAquifer) ixDomainType( ixWatAquifer(1) ) = iname_aquifer
-
- ! define the index of each control volume in the vegetation domains
-!  if(computeVegFlux)then
-!   ixControlVolume(ixNrgCanair) = 1  ! NOTE: assumes scalar
-!   ixControlVolume(ixNrgCanopy) = 1
-!   ixControlVolume(ixHydCanopy) = 1
-!  endif
-
- ! define the index of the each control volume in the snow domain
-!  if(nSnow>0)then
-!   ixControlVolume( ixNrgLayer(1:nSnow) ) = ixLayerState(1:nSnow)
-!   ixControlVolume( ixHydLayer(1:nSnow) ) = ixLayerState(1:nSnow)
-!  endif
-
-!  ! define the index of the each control volume in the soil domain
-!  ixControlVolume( ixNrgLayer(nSnow+1:nLayers) ) = ixSoilState(1:nSoil)
-!  ixControlVolume( ixHydLayer(nSnow+1:nLayers) ) = ixSoilState(1:nSoil)
-
-!  ! define the index for the control volumes in the aquifer
-!  if(includeAquifer) ixControlVolume( ixWatAquifer(1) ) = 1
-
- ! end association to the ALLOCATABLE variables in the data structures
- end associate
-
- ! --------------------------------------------------------------------------------------------------------------------------------
- ! --------------------------------------------------------------------------------------------------------------------------------
-
- end associate  ! end association to variables in the data structures
- end subroutine indexState
-
- attributes(device) subroutine indexState_d(computeVegFlux,          & ! intent(in):    flag to denote if computing the vegetation flux
-                       includeAquifer,          & ! intent(in):    flag to denote if an aquifer is included
-                       nSnow,nSoil,nLayers,     & ! intent(in):    number of snow and soil layers, and total number of layers
-                    !    indx_data,               & ! intent(inout): indices defining model states and layers
-                       nCasNrg,nVegNrg,nVegMass,&
-                       nVegState,nNrgState,nWatState,&
-                       nMatState,nMassState,nState, &
-                       ixNrgCanair,ixNrgCanopy,ixHydCanopy, ixWatAquifer, &
-                       ixNrgLayer,ixHydLayer, &
-                       ixSoilState, &
-                       ixControlVolume, ixDomainType, ixStateType, &
-                       err)               ! intent(out):   error control
- ! provide access to the numerical recipes utility modules
- USE nr_utility_module,only:arth                           ! creates a sequence of numbers (start, incr, n)
- implicit none
- ! --------------------------------------------------------------------------------------------------------------------------------
- ! --------------------------------------------------------------------------------------------------------------------------------
- ! input
- logical(lgt),intent(in)         :: computeVegFlux         ! flag to denote if computing the vegetation flux
- logical(lgt),intent(in)         :: includeAquifer         ! flag to denote if an aquifer is included
- integer(i4b),intent(in)         :: nSnow,nSoil,nLayers    ! number of snow and soil layers, and total number of layers
-!  type(var_ilength),intent(inout) :: indx_data              ! indices defining model states and layers
- integer(i4b),intent(inout) :: nCasNrg,nVegNrg,nVegMass
- integer(i4b),intent(inout) :: nVegState,nNrgState,nWatState
- integer(i4b),intent(inout) :: nMatState,nMassState,nState
- integer(i4b),intent(inout) :: ixNrgCanair,ixNrgCanopy,ixHydCanopy, ixWatAquifer
- integer(i4b),intent(inout) :: ixNrgLayer(:), ixHydLayer(:)
- integer(i4b),intent(inout) :: ixSoilState(:)
- integer(i4b),intent(inout) :: ixControlVolume(:), ixDomainType(:), ixStateType(:)
- ! output: error control
- integer(i4b),intent(out)        :: err                    ! error code
-!  character(*),intent(out)        :: message                ! error message
- ! --------------------------------------------------------------------------------------------------------------------------------
- ! general local variables
-!  character(len=256)              :: cmessage               ! message of downwind routine
- integer(i4b),parameter          :: nVarSnowSoil=2         ! number of state variables in the snow and soil domain (energy and total water/matric head)
- integer(i4b)                    :: nAquiferState          ! number of aquifer state variables
- ! indices of model state variables
- integer(i4b)                    :: ixTopNrg               ! index of upper-most energy state in the snow-soil subdomain
- integer(i4b)                    :: ixTopWat               ! index of upper-most total water state in the snow-soil subdomain
- integer(i4b) :: iLayer
- ! --------------------------------------------------------------------------------------------------------------------------------
- ! make association with variables in the data structures
- ! --------------------------------------------------------------------------------------------------------------------------------
- ! initialize error control
- err=0; !message='indexState/'
+ err=0; 
+#ifndef _CUDA
+ message='indexState/'
+#endif
 
  ! -----
  ! * define the number of state variables...
@@ -365,10 +206,8 @@ contains
  ixTopWat = nVegState + 2                       ! total water (only snow)
 
  ! define the indices within the snow+soil domain
- do iLayer=1,nLayers
-    ixNrgLayer(iLayer) = ixTopNrg + (iLayer-1)*nVarSnowSoil
-    ixHydLayer(iLayer) = ixTopWat + (iLayer-1) * nVarSnowSoil
- end do
+ ixNrgLayer = arth(ixTopNrg,nVarSnowSoil,nLayers)  ! energy
+ ixHydLayer = arth(ixTopWat,nVarSnowSoil,nLayers)  ! total water
 
  ! define indices for the aquifer
  ixWatAquifer = merge(nState, integerMissing, includeAquifer)
@@ -377,22 +216,30 @@ contains
  ! * define the type of model states...
  ! ------------------------------------
 
-!  ! re-allocate index vectors for the full state vector (if needed)...
-!  call resizeIndx( (/iLookINDEX%ixMapFull2Subset, iLookINDEX%ixControlVolume, iLookINDEX%ixDomainType, iLookINDEX%ixStateType, iLookINDEX%ixAllState/), & ! desired variables
-!                   indx_data,  & ! data structure
-!                   nState,     & ! vector length
-!                   err,cmessage) ! error control
-!  if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
+#ifndef _CUDA
+ ! re-allocate index vectors for the full state vector (if needed)...
+ call resizeIndx( (/iLookINDEX%ixMapFull2Subset, iLookINDEX%ixControlVolume, iLookINDEX%ixDomainType, iLookINDEX%ixStateType, iLookINDEX%ixAllState/), & ! desired variables
+                  indx_data,  & ! data structure
+                  nState,     & ! vector length
+                  err,cmessage) ! error control
+ if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
+
+  ! make an association to the ALLOCATABLE variables in the data structures
+ ! NOTE: we need to do this here since the size may have changed above
+ associate(&
+ ixControlVolume => indx_data%var(iLookINDEX%ixControlVolume)%dat , & ! index of control volume for different domains (veg, snow, soil)
+ ixDomainType    => indx_data%var(iLookINDEX%ixDomainType)%dat    , & ! indices defining the type of the domain (iname_veg, iname_snow, iname_soil)
+ ixStateType     => indx_data%var(iLookINDEX%ixStateType)%dat     , & ! indices defining the type of the state (iname_nrgLayer...)
+ ixAllState      => indx_data%var(iLookINDEX%ixAllState)%dat        & ! list of indices for all model state variables
+ )  ! making an association to variables in the data structures
+
+#endif
 
 
  ! define indices for state variables
-!  ixAllState   = arth(1,1,nState)
- do iLayer=1,nSoil
-    ixSoilState(iLayer) = iLayer
- end do
-!  do iLayer=1,nLayers
-    ! ixLayerState(iLayer) = iLayer
-!  end do
+ ixAllState   = arth(1,1,nState)
+ ixSoilState  = arth(1,1,nSoil)
+ ixLayerState = arth(1,1,nLayers)
 
  ! define the state type for the vegetation canopy
  if(computeVegFlux)then
@@ -453,11 +300,16 @@ contains
  ! define the index for the control volumes in the aquifer
  if(includeAquifer) ixControlVolume( ixWatAquifer ) = 1
 
+#ifndef _CUDA
+ ! end association to the ALLOCATABLE variables in the data structures
+ end associate
 
  ! --------------------------------------------------------------------------------------------------------------------------------
  ! --------------------------------------------------------------------------------------------------------------------------------
 
- end subroutine indexState_d
+ end associate  ! end association to variables in the data structures
+#endif
+ end subroutine indexState
 
  ! **********************************************************************************************************
  ! public subroutine indexSplit: define list of indices for each state variable
@@ -468,15 +320,15 @@ contains
                        out_indexSplit)                ! intent(out)   : error control
  ! external modules 
  USE f2008funcs_module,only:findIndex                 ! finds the index of the first value within a vector
- USE nr_utility_module,only:arth                      ! creates a sequence of numbers (start, incr, n)
+ USE nr_utils_module,only:arth                      ! creates a sequence of numbers (start, incr, n)
  use device_data_types
  implicit none
  ! --------------------------------------------------------------------------------------------------------------------------------
  integer(i4b) :: nGRU
  ! input
  type(in_type_indexSplit),intent(in)   :: in_indexSplit      ! number of model layers and states in a subset
- logical(lgt),intent(in)               :: stateSubsetMask(:) ! logical vector (.true. if state is in the subset)
- type(indx_data_device),intent(inout)       :: indx_data          ! indices defining model states and layers
+ logical(lgt),intent(in),device               :: stateSubsetMask(:) ! logical vector (.true. if state is in the subset)
+ type(var_ilength_device),intent(inout)       :: indx_data          ! indices defining model states and layers
  ! output
  type(out_type_indexSplit),intent(out) :: out_indexSplit     ! error control
  ! --------------------------------------------------------------------------------------------------------------------------------
@@ -507,41 +359,41 @@ contains
 !  nLayers          => in_indexSplit % nLayers                        ,& ! intent(in):  [i4b]    total number of layers
  nSubset          => in_indexSplit % nSubset                        ,& ! intent(in):  [i4b]    number of states in the subset
  ! indices of model state variables for the vegetation domain
- ixCasNrg         => indx_data%ixCasNrg      ,& ! intent(in):  [i4b]    index of canopy air space energy state variable
- ixVegNrg         => indx_data%ixVegNrg      ,& ! intent(in):  [i4b]    index of canopy energy state variable
- ixVegHyd         => indx_data%ixVegHyd      ,& ! intent(in):  [i4b]    index of canopy hydrology state variable (mass)
+ ixCasNrg         => indx_data%var(iLookINDEX%ixCasNrg)%dat(1,:)      ,& ! intent(in):  [i4b]    index of canopy air space energy state variable
+ ixVegNrg         => indx_data%var(iLookINDEX%ixVegNrg)%dat(1,:)      ,& ! intent(in):  [i4b]    index of canopy energy state variable
+ ixVegHyd         => indx_data%var(iLookINDEX%ixVegHyd)%dat(1,:)      ,& ! intent(in):  [i4b]    index of canopy hydrology state variable (mass)
 
  ! indices of the top model state variables in the snow+soil system
- ixTopNrg         => indx_data%ixTopNrg      ,& ! intent(in):  [i4b]    index of upper-most energy state in the snow-soil subdomain
- ixTopHyd         => indx_data%ixTopHyd      ,& ! intent(in):  [i4b]    index of upper-most hydrology state in the snow-soil subdomain
+ ixTopNrg         => indx_data%var(iLookINDEX%ixTopNrg)%dat(1,:)      ,& ! intent(in):  [i4b]    index of upper-most energy state in the snow-soil subdomain
+ ixTopHyd         => indx_data%var(iLookINDEX%ixTopHyd)%dat(1,:)      ,& ! intent(in):  [i4b]    index of upper-most hydrology state in the snow-soil subdomain
 
  ! index of the storage of water in the aquifer
- ixAqWat          => indx_data%ixAqWat       ,& ! intent(in):  [i4b]    index of the storage of water in the aquifer
+ ixAqWat          => indx_data%var(iLookINDEX%ixAqWat)%dat(1,:)       ,& ! intent(in):  [i4b]    index of the storage of water in the aquifer
 
  ! indices of model state variables
 !  ixMapFull2Subset => indx_data%var(iLookINDEX%ixMapFull2Subset)%dat ,& ! intent(in):  [i4b(:)] list of indices in the state subset (missing for values not in the subset)
- ixDomainType     => indx_data%ixDomainType     ,& ! intent(in):  [i4b(:)] indices defining the domain of the state (iname_veg, iname_snow, iname_soil)
- ixStateType      => indx_data%ixStateType      ,& ! intent(in):  [i4b(:)] indices defining the type of the state (ixNrgState...)
+ ixDomainType     => indx_data%var(iLookINDEX%ixDomainType)%dat     ,& ! intent(in):  [i4b(:)] indices defining the domain of the state (iname_veg, iname_snow, iname_soil)
+ ixStateType      => indx_data%var(iLookINDEX%ixStateType)%dat      ,& ! intent(in):  [i4b(:)] indices defining the type of the state (ixNrgState...)
 !  ixAllState       => indx_data%ixAllState       ,& ! intent(in):  [i4b(:)] list of indices for all model state variables (1,2,3,...nState)
- ixNrgLayer       => indx_data%ixNrgLayer       ,& ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in the snow+soil domain
- ixHydLayer       => indx_data%ixHydLayer       ,& ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for hydrology states in the snow+soil domain
- ixHydType        => indx_data%ixHydType        ,& ! intent(in):  [i4b(:)] index of the type of hydrology states in snow+soil domain
+ ixNrgLayer       => indx_data%var(iLookINDEX%ixNrgLayer)%dat       ,& ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in the snow+soil domain
+ ixHydLayer       => indx_data%var(iLookINDEX%ixHydLayer)%dat       ,& ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for hydrology states in the snow+soil domain
+ ixHydType        => indx_data%var(iLookINDEX%ixHydType)%dat        ,& ! intent(in):  [i4b(:)] index of the type of hydrology states in snow+soil domain
 
  ! indices of the entire state vector, all model layers, and soil layers
- ixSoilState      => indx_data%ixSoilState      ,& ! intent(in):  [i4b(:)] list of indices for all soil layers
+ ixSoilState      => indx_data%var(iLookINDEX%ixSoilState)%dat      ,& ! intent(in):  [i4b(:)] list of indices for all soil layers
 !  ixLayerState     => indx_data%ixLayerState     ,& ! intent(in):  [i4b(:)] list of indices for all model layers
 
  ! vector of energy indices for the snow and soil domains
  ! NOTE: states not in the subset are equal to integerMissing
- ixSnowSoilNrg    => indx_data%ixSnowSoilNrg    ,& ! intent(in):  [i4b(:)] index in the state subset for energy state variables in the snow+soil domain
- ixSnowOnlyNrg    => indx_data%ixSnowOnlyNrg    ,& ! intent(in):  [i4b(:)] index in the state subset for energy state variables in the snow domain
- ixSoilOnlyNrg    => indx_data%ixSoilOnlyNrg    ,& ! intent(in):  [i4b(:)] index in the state subset for energy state variables in the soil domain
+ ixSnowSoilNrg    => indx_data%var(iLookINDEX%ixSnowSoilNrg)%dat    ,& ! intent(in):  [i4b(:)] index in the state subset for energy state variables in the snow+soil domain
+ ixSnowOnlyNrg    => indx_data%var(iLookINDEX%ixSnowOnlyNrg)%dat    ,& ! intent(in):  [i4b(:)] index in the state subset for energy state variables in the snow domain
+ ixSoilOnlyNrg    => indx_data%var(iLookINDEX%ixSoilOnlyNrg)%dat    ,& ! intent(in):  [i4b(:)] index in the state subset for energy state variables in the soil domain
 
  ! vector of hydrology indices for the snow and soil domains
  ! NOTE: states not in the subset are equal to integerMissing
- ixSnowSoilHyd    => indx_data%ixSnowSoilHyd    ,& ! intent(in):  [i4b(:)] index in the state subset for hydrology state variables in the snow+soil domain
- ixSnowOnlyHyd    => indx_data%ixSnowOnlyHyd    ,& ! intent(in):  [i4b(:)] index in the state subset for hydrology state variables in the snow domain
- ixSoilOnlyHyd    => indx_data%ixSoilOnlyHyd    ,& ! intent(in):  [i4b(:)] index in the state subset for hydrology state variables in the soil domain
+ ixSnowSoilHyd    => indx_data%var(iLookINDEX%ixSnowSoilHyd)%dat    ,& ! intent(in):  [i4b(:)] index in the state subset for hydrology state variables in the snow+soil domain
+ ixSnowOnlyHyd    => indx_data%var(iLookINDEX%ixSnowOnlyHyd)%dat    ,& ! intent(in):  [i4b(:)] index in the state subset for hydrology state variables in the snow domain
+ ixSoilOnlyHyd    => indx_data%var(iLookINDEX%ixSoilOnlyHyd)%dat    ,& ! intent(in):  [i4b(:)] index in the state subset for hydrology state variables in the soil domain
 
  ! indices of active model layers
 !  ixLayerActive    => indx_data%ixLayerActive    ,& ! intent(in):  [i4b(:)] index of active model layers (inactive=integerMissing)
@@ -567,20 +419,32 @@ contains
  ! - preliminaries...
  ! ------------------
 
-if (.not. allocated(indx_data%ixNrgOnly)) allocate(indx_data%ixNrgOnly(nSubset,nGRU))
-if (size(indx_data%ixNrgOnly,1) .ne. nSubset) then
-    deallocate(indx_data%ixNrgOnly)
-    allocate(indx_data%ixNrgOnly(nSubset,nGRU))
+if (.not. allocated(indx_data%var(iLookINDEX%ixNrgOnly)%dat)) allocate(indx_data%var(iLookINDEX%ixNrgOnly)%dat(nSubset,nGRU))
+if (size(indx_data%var(iLookINDEX%ixNrgOnly)%dat,1) .ne. nSubset) then
+    deallocate(indx_data%var(iLookINDEX%ixNrgOnly)%dat)
+    allocate(indx_data%var(iLookINDEX%ixNrgOnly)%dat(nSubset,nGRU))
 end if
 
- call indexSplit_kernel<<<blocks,threads>>>(nGRU,indx_data%nLayers,&
+associate(nSnow => indx_data%var(iLookINDEX%nSnow)%dat(1,:), &
+   nLayers => indx_data%var(iLookINDEX%nLayers)%dat(1,:), &
+   nSoil => indx_data%var(iLookINDEX%nSoil)%dat(1,:))
+ call indexSplit_kernel<<<blocks,threads>>>(nGRU,nLayers,&
  ixHydType,ixStateType,ixHydLayer,&
  ixCasNrg,ixVegNrg,ixVegHyd,&
  ixTopNrg,ixTopHyd,ixAqWat,&
- indx_data%ixNrgOnly, &
+ indx_data%var(iLookINDEX%ixNrgOnly)%dat, &
     ixSnowSoilNrg, ixSnowOnlyNrg, ixSoilOnlyNrg, &
     ixSnowSoilHyd, ixSnowOnlyHyd, ixSoilOnlyHyd, &
-    ixNrgLayer, indx_data%nSnow)
+    ixNrgLayer, nSnow,nSubset,&
+    indx_data%var(iLookINDEX%ixAllState)%dat,indx_data%var(iLookINDEX%ixLayerState)%dat,indx_data%var(iLookINDEX%ixSoilState)%dat, stateSubsetMask, &
+    indx_data%var(iLookINDEX%ixMapFull2Subset)%dat, &
+    indx_data%var(iLookINDEX%ixMapSubset2Full)%dat, &
+    indx_data%var(iLookINDEX%ixStateType_subset)%dat, &
+    indx_data%var(iLookINDEX%ixDomainType_subset)%dat, &
+    indx_data%var(iLookINDEX%ixDomainType)%dat, &
+    indx_data%var(iLookINDEX%ixVolFracWat)%dat, &
+    indx_data%var(iLookINDEX%ixMatricHead)%dat,nSoil)
+    end associate
 
 
  ! end association to data in structures
@@ -595,7 +459,10 @@ end if
  ixNrgOnly, &
     ixSnowSoilNrg, ixSnowOnlyNrg, ixSoilOnlyNrg, &
     ixSnowSoilHyd, ixSnowOnlyHyd, ixSoilOnlyHyd, &
-    ixNrgLayer, nSnow)
+    ixNrgLayer, nSnow,nSubset,&
+    ixAllState,ixLayerState,ixSoilState, stateSubsetMask, &
+    ixMapFull2Subset,ixMapSubset2Full,ixStateType_subset, &
+    ixDomainType_subset,ixDomainType,ixVolFracWat,ixMatricHead,nSoil)
  integer(i4b),value :: nGRU
  integer(i4b) :: nLayers(:)
  integer(i4b) :: ixHydType(:,:), ixStateType(:,:), ixHydLayer(:,:)
@@ -605,6 +472,12 @@ end if
     integer(i4b),intent(inout) :: ixSnowSoilNrg(:,:), ixSnowOnlyNrg(:,:), ixSoilOnlyNrg(:,:)
     integer(i4b),intent(inout) :: ixSnowSoilHyd(:,:), ixSnowOnlyHyd(:,:), ixSoilOnlyHyd(:,:)
     integer(i4b),intent(inout) :: ixNrgLayer(:,:), nSnow(:)
+    integer(i4b),intent(inout) :: ixAllState(:,:), ixSoilState(:,:), ixLayerState(:,:)
+    logical(lgt),intent(in) :: stateSubsetMask(:)
+    integer(i4b),intent(inout) :: ixMapFull2Subset(:,:), ixMapSubset2Full(:,:), ixStateType_subset(:,:)
+    integer(i4b),intent(inout) :: ixDomainType_subset(:,:), ixDomainType(:,:), ixVolFracWat(:,:), ixMatricHead(:,:)
+    integer(i4b),intent(in) :: nSoil(:)
+    integer(i4b),intent(in),value :: nSubset
 
 
    integer(i4b) :: iGRU
@@ -618,17 +491,26 @@ end if
   ixNrgOnly(:,iGRU), &
     ixSnowSoilNrg(:,iGRU), ixSnowOnlyNrg(:,iGRU), ixSoilOnlyNrg(:,iGRU), &
     ixSnowSoilHyd(:,iGRU), ixSnowOnlyHyd(:,iGRU), ixSoilOnlyHyd(:,iGRU), &
-    ixNrgLayer(:,iGRU), nSnow(iGRU))
+    ixNrgLayer(:,iGRU), nSnow(iGRU), &
+    ixAllState(:,iGRU), stateSubsetMask(1:nSubset), ixMapFull2Subset(:,iGRU),nSubset,nSoil(iGRU), &
+    ixMapSubset2Full(:,iGRU),ixStateType_subset(:,iGRU),ixDomainType_subset(:,iGRU),ixDomainType(:,iGRU), &
+    ixVolFracWat(:,iGRU),ixLayerState(:,iGRU),ixMatricHead(:,iGRU),ixSoilState(:,iGRU))
 end subroutine
 
-attributes(device) subroutine indexSplit_device(nLayers,&
+HDATTR subroutine indexSplit_device(nLayers,&
     ixHydType,ixStateType,ixHydLayer,&
     ixCasNrg, ixVegNrg, ixVegHyd, &
     ixTopNrg, ixTopHyd, ixAqWat, &
     ixNrgOnly, &
     ixSnowSoilNrg, ixSnowOnlyNrg, ixSoilOnlyNrg, &
     ixSnowSoilHyd, ixSnowOnlyHyd, ixSoilOnlyHyd, &
-    ixNrgLayer, nSnow)
+    ixNrgLayer, nSnow, &
+    ixAllState, stateSubsetMask, ixMapFull2Subset,nSubset,nSoil, &
+    ixMapSubset2Full,ixStateType_subset,ixDomainType_subset,ixDomainType, &
+    ixVolFracWat,ixLayerState,ixMatricHead,ixSoilState)
+ USE nr_utils_module,only:arth                      ! creates a sequence of numbers (start, incr, n)
+  USE f2008funcs_module,only:findIndex                 ! finds the index of the first value within a vector
+
     implicit none
     integer(i4b),intent(inout) :: nLayers
     integer(i4b),intent(inout) :: ixHydType(:), ixStateType(:), ixHydLayer(:)
@@ -638,10 +520,21 @@ attributes(device) subroutine indexSplit_device(nLayers,&
     integer(i4b),intent(inout) :: ixSnowSoilNrg(:), ixSnowOnlyNrg(:), ixSoilOnlyNrg(:)
     integer(i4b),intent(inout) :: ixSnowSoilHyd(:), ixSnowOnlyHyd(:), ixSoilOnlyHyd(:)
     integer(i4b),intent(inout) :: ixNrgLayer(:), nSnow
+    integer(i4b),intent(in) :: ixAllState(:)
+    logical(lgt),intent(in) :: stateSubsetMask(:)
+    integer(i4b),intent(inout) :: ixMapFull2Subset(:),ixMapSubset2Full(:)
+    integer(i4b),intent(inout) :: ixStateType_subset(:), ixDomainType_subset(:),ixDomainType(:)
+    integer(i4b),intent(inout) :: ixVolFracWat(:), ixLayerState(:), ixMatricHead(:), ixSoilState(:)
+    integer(i4b),intent(in) :: nSubset,nSoil
 
     integer(i4b) :: iLayer, ix
     integer(i4b) :: ixVegWat, ixVegLiq
     integer(i4b) :: ixTopWat, ixTopLiq, ixTopMat, ixTopLMP
+ logical(lgt),dimension(nLayers) :: volFracWat_mask ! mask of layers within the snow+soil domain
+ logical(lgt),dimension(nSoil)   :: matricHead_mask ! mask of layers within the soil domain
+   integer(i4b) :: iGRU
+  iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
+
     do iLayer=1,nLayers
         if (ixHydLayer(iLayer).ne. integerMissing) ixHydType(iLayer) = ixStateType(ixHydLayer(iLayer))
     end do
@@ -728,26 +621,31 @@ ixNrgOnly(ix:) = integerMissing
 
 
 
+
 end subroutine
 
 
  ! **********************************************************************************************************
  ! public subroutine indxSubset: get a subset of indices for a given mask
  ! **********************************************************************************************************
- subroutine indxSubset(ixSubset,ixMaster,mask,err,message)
+ HDATTR subroutine indxSubset(ixSubset,ixMaster,mask)
  implicit none
  ! input-output: subset of indices for allocation/population
- integer(i4b),intent(inout),allocatable :: ixSubset(:) ! subset of indices
+ integer(i4b),intent(inout) :: ixSubset(:) ! subset of indices
  ! input
  integer(i4b),intent(in)                :: ixMaster(:) ! full list of indices
  logical(lgt),intent(in)                :: mask(:)     ! desired indices
  ! error control
+#ifndef _CUDA
  integer(i4b),intent(out)               :: err         ! error code
  character(*),intent(out)               :: message     ! error message
+#endif
  ! -----------------------------------------------------------------------------------------------------------------------------------
  ! local variables
  integer(i4b)                           :: nSubset     ! length of the subset
+ integer(i4b) :: ix,iLayer
  ! -----------------------------------------------------------------------------------------------------------------------------------
+#ifndef _CUDA
  ! initialize errors
  err=0; message="indxSubset/"
 
@@ -777,6 +675,19 @@ end subroutine
 
  ! define indices for variable types in specific sub-domains
  if(nSubset>0) ixSubset = pack(ixMaster, mask)
+#else
+   ix = 0
+   do iLayer=1,size(ixSubset)
+   ixSubset(iLayer)=integerMissing
+   end do
+   do iLayer=1,min(size(ixMaster),size(mask))
+      if (mask(iLayer)) then
+         ixSubset(ix) = ixMaster(iLayer)
+         ix = ix + 1
+      end if
+   end do
+#endif
+
 
  end subroutine indxSubset
 

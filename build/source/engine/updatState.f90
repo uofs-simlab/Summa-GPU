@@ -19,7 +19,7 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module updatState_module
-USE nrtype
+use nr_type
 ! physical constants
 USE multiconst,only:&
                     Tfreeze,     & ! freezing point of pure water  (K)
@@ -29,15 +29,15 @@ USE multiconst,only:&
                     LH_fus         ! latent heat of fusion         (J kg-1)
 implicit none
 private
-public::updateSnow
-public::updateSoil
+public::updatSnow
+public::updatSoil
 contains
 
 
 ! *************************************************************************************************************
 ! public subroutine updateSnow: compute phase change impacts on volumetric liquid water and ice (veg or soil)
 ! *************************************************************************************************************
-attributes(host,device) subroutine updateSnow(&
+attributes(host,device) subroutine updatSnow(&
                   ! input
                   mLayerTemp       ,& ! intent(in): temperature (K)
                   mLayerTheta      ,& ! intent(in): volume fraction of total water (-)
@@ -68,12 +68,12 @@ attributes(host,device) subroutine updateSnow(&
   fLiq = fracliquid(mLayerTemp,snowfrz_scale)
   mLayerVolFracLiq = fLiq*mLayerTheta
   mLayerVolFracIce = (1._rkind - fLiq)*mLayerTheta*(iden_water/iden_ice)
-end subroutine updateSnow
+end subroutine updatSnow
 
 ! *************************************************************************************************************
 ! public subroutine updateSoil: compute phase change impacts on matric head and volumetric liquid water and ice
 ! *************************************************************************************************************
-attributes(host,device) subroutine updateSoil(&
+attributes(host,device) subroutine updatSoil(&
                       ! input
                       mLayerTemp       ,& ! intent(in): temperature vector (K)
                       mLayerMatricHead ,& ! intent(in): matric head (m)
@@ -136,6 +136,6 @@ attributes(host,device) subroutine updateSoil(&
   ! - volumetric ice content (-)
   mLayerVolFracIce = mLayerVolFracWat - mLayerVolFracLiq
 
-end subroutine updateSoil
+end subroutine updatSoil
 
 end module updatState_module

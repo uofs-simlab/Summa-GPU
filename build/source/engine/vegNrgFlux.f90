@@ -21,7 +21,7 @@
 module vegNrgFlux_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! global variables
 USE globalData,only:&
@@ -172,15 +172,15 @@ subroutine vegNrgFlux(&
   real(rkind),device :: scalarCanopyIceTrial(:)
   real(rkind),device :: scalarCanopyLiqTrial(:)
   ! input/output: data structures
-  type(type_data_device),intent(in)                :: type_data                    ! type of vegetation and soil
-  type(forc_data_device),intent(in)                :: forc_data                    ! model forcing data
-  type(mpar_data_device),intent(in)          :: mpar_data                    ! model parameters
-  type(indx_data_device),intent(in)          :: indx_data                    ! state vector geometry
-  type(prog_data_device),intent(in)          :: prog_data                    ! prognostic variables for a local HRU
-  type(diag_data_device),intent(inout)       :: diag_data                    ! diagnostic variables for a local HRU
-  type(flux_data_device),intent(inout)       :: flux_data                    ! model fluxes for a local HRU
-  type(bvar_data_device),intent(in)          :: bvar_data                    ! model variables for the local basin
-  type(deriv_data_device),intent(inout) :: deriv_data
+  type(var_i_device),intent(in)                :: type_data                    ! type of vegetation and soil
+  type(var_d_device),intent(in)                :: forc_data                    ! model forcing data
+  type(var_dlength_device),intent(in)          :: mpar_data                    ! model parameters
+  type(var_ilength_device),intent(in)          :: indx_data                    ! state vector geometry
+  type(var_dlength_device),intent(in)          :: prog_data                    ! prognostic variables for a local HRU
+  type(var_dlength_device),intent(inout)       :: diag_data                    ! diagnostic variables for a local HRU
+  type(var_dlength_index_device),intent(inout)       :: flux_data                    ! model fluxes for a local HRU
+  type(var_dlength_device),intent(in)          :: bvar_data                    ! model variables for the local basin
+  type(var_dlength_device),intent(inout) :: deriv_data
   type(decisions_device),intent(in)        :: decisions           ! model decisions
   type(veg_parameters),intent(in) :: veg_param
   ! output: fluxes, derivatives, and error control
@@ -278,23 +278,23 @@ subroutine vegNrgFlux(&
   ! point to variables in the data structure
   ! ---------------------------------------------------------------------------------------
   associate(&
-    ixCasNrg => indx_data%ixCasNrg, &
-    ixVegNrg => indx_data%ixVegNrg, &
-    ixTopNrg => indx_data%ixTopNrg, &
+    ixCasNrg => indx_data%var(iLookINDEX%ixCasNrg)%dat(1,:), &
+    ixVegNrg => indx_data%var(iLookINDEX%ixVegNrg)%dat(1,:), &
+    ixTopNrg => indx_data%var(iLookINDEX%ixTopNrg)%dat(1,:), &
     ! input: model control
     ! firstSubStep                    => in_vegNrgFlux % firstSubStep,          & ! intent(in): [dp] flag to indicate if we are processing the first sub-step
     ! firstFluxCall                   => in_vegNrgFlux % firstFluxCall,         & ! intent(in): [dp] flag to indicate if we are processing the first flux call
     ! computeVegFlux                  => in_vegNrgFlux % computeVegFlux,        & ! intent(in): [dp] flag to indicate if computing fluxes over vegetation
     ! checkLWBalance                  => in_vegNrgFlux % checkLWBalance,        & ! intent(in): [dp] flag to check longwave balance
     ! input: model state variables
-    upperBoundTemp                  => forc_data%airtemp,        & ! intent(in): [dp] temperature of the upper boundary (K) --> NOTE: use air temperature
+    upperBoundTemp                  => forc_data%var(iLookFORCE%airtemp)%dat,        & ! intent(in): [dp] temperature of the upper boundary (K) --> NOTE: use air temperature
     ! canairTempTrial                 => in_vegNrgFlux % scalarCanairTempTrial, & ! intent(in): [dp] trial value of canopy air space temperature (K)
     ! canopyTempTrial                 => in_vegNrgFlux % scalarCanopyTempTrial, & ! intent(in): [dp] trial value of canopy temperature (K)
     ! groundTempTrial                 => in_vegNrgFlux % mLayerTempTrial_1,     & ! intent(in): [dp] trial value of ground temperature (K)
     ! canopyIceTrial                  => in_vegNrgFlux % scalarCanopyIceTrial,  & ! intent(in): [dp] trial value of mass of ice on the vegetation canopy (kg m-2)
     ! canopyLiqTrial                  => in_vegNrgFlux % scalarCanopyLiqTrial,  & ! intent(in): [dp] trial value of mass of liquid water on the vegetation canopy (kg m-2)
     ! input: model derivatives
-    dCanLiq_dTcanopy                => deriv_data%dCanLiq_dTcanopy,      & ! intent(in): [dp] derivative in canopy liquid w.r.t. canopy temperature (kg m-2 K-1)
+    dCanLiq_dTcanopy                => deriv_data%var(iLookDERIV%dCanLiq_dTcanopy)%dat(1,:),      & ! intent(in): [dp] derivative in canopy liquid w.r.t. canopy temperature (kg m-2 K-1)
     ! input: model decisions
     ix_bcUpprTdyn                   => decisions%bcUpprTdyn,           & ! intent(in): [i4b] choice of upper boundary condition for thermodynamics
     ix_veg_traits                   => decisions%veg_traits,           & ! intent(in): [i4b] choice of parameterization for vegetation roughness length and displacement height
@@ -313,211 +313,211 @@ subroutine vegNrgFlux(&
     ix_bbAssimFnc                   => decisions%bbAssimFnc,           & ! intent(in): [i4b] controls on carbon assimilation (min function, or colimitation)
     ix_bbCanIntg8                   => decisions%bbCanIntg8,           & ! intent(in): [i4b] scaling of photosynthesis from the leaf to the canopy
     ! input: layer geometry
-    nSnow                           => indx_data%nSnow,                         & ! intent(in): [i4b] number of snow layers
-    nSoil                           => indx_data%nSoil,                         & ! intent(in): [i4b] number of soil layers
-    nLayers                         => indx_data%nLayers,                       & ! intent(in): [i4b] total number of layers
+    nSnow                           => indx_data%var(iLookINDEX%nSnow)%dat(1,:),                         & ! intent(in): [i4b] number of snow layers
+    nSoil                           => indx_data%var(iLookINDEX%nSoil)%dat(1,:),                         & ! intent(in): [i4b] number of soil layers
+    nLayers                         => indx_data%var(iLookINDEX%nLayers)%dat(1,:),                       & ! intent(in): [i4b] total number of layers
     ! input: physical attributes
-    vegTypeIndex                    => type_data%vegTypeIndex,                          & ! intent(in): [i4b] vegetation type index
-    soilTypeIndex                   => type_data%soilTypeIndex,                         & ! intent(in): [i4b] soil type index
+    vegTypeIndex                    => type_data%var(iLookTYPE%vegTypeIndex)%dat,                          & ! intent(in): [i4b] vegetation type index
+    soilTypeIndex                   => type_data%var(iLookTYPE%soilTypeIndex)%dat,                         & ! intent(in): [i4b] soil type index
     ! input: vegetation parameters
-    heightCanopyTop                 => mpar_data%heightCanopyTop_,               & ! intent(in): [dp] height at the top of the vegetation canopy (m)
-    heightCanopyBottom              => mpar_data%heightCanopyBottom_,            & ! intent(in): [dp] height at the bottom of the vegetation canopy (m)
-    canopyWettingFactor             => mpar_data%canopyWettingFactor_,           & ! intent(in): [dp] maximum wetted fraction of the canopy (-)
-    canopyWettingExp                => mpar_data%canopyWettingExp_,              & ! intent(in): [dp] exponent in canopy wetting function (-)
-    scalarCanopyIceMax              => diag_data%scalarCanopyIceMax,             & ! intent(in): [dp] maximum interception storage capacity for ice (kg m-2)
-    scalarCanopyLiqMax              => diag_data%scalarCanopyLiqMax,             & ! intent(in): [dp] maximum interception storage capacity for liquid water (kg m-2)
+    heightCanopyTop                 => mpar_data%var(iLookPARAM%heightCanopyTop)%dat(1,:),               & ! intent(in): [dp] height at the top of the vegetation canopy (m)
+    heightCanopyBottom              => mpar_data%var(iLookPARAM%heightCanopyBottom)%dat(1,:),            & ! intent(in): [dp] height at the bottom of the vegetation canopy (m)
+    canopyWettingFactor             => mpar_data%var(iLookPARAM%canopyWettingFactor)%dat(1,:),           & ! intent(in): [dp] maximum wetted fraction of the canopy (-)
+    canopyWettingExp                => mpar_data%var(iLookPARAM%canopyWettingExp)%dat(1,:),              & ! intent(in): [dp] exponent in canopy wetting function (-)
+    scalarCanopyIceMax              => diag_data%var(iLookDIAG%scalarCanopyIceMax)%dat(1,:),             & ! intent(in): [dp] maximum interception storage capacity for ice (kg m-2)
+    scalarCanopyLiqMax              => diag_data%var(iLookDIAG%scalarCanopyLiqMax)%dat(1,:),             & ! intent(in): [dp] maximum interception storage capacity for liquid water (kg m-2)
     ! input: vegetation phenology
-    scalarLAI                       => diag_data%scalarLAI,                      & ! intent(in): [dp] one-sided leaf area index (m2 m-2)
-    scalarSAI                       => diag_data%scalarSAI,                      & ! intent(in): [dp] one-sided stem area index (m2 m-2)
-    scalarExposedLAI                => diag_data%scalarExposedLAI,               & ! intent(in): [dp] exposed leaf area index after burial by snow (m2 m-2)
-    scalarExposedSAI                => diag_data%scalarExposedSAI,               & ! intent(in): [dp] exposed stem area index after burial by snow (m2 m-2)
-    scalarGrowingSeasonIndex        => diag_data%scalarGrowingSeasonIndex,       & ! intent(in): [dp] growing season index (0=off, 1=on)
-    scalarFoliageNitrogenFactor     => diag_data%scalarFoliageNitrogenFactor,    & ! intent(in): [dp] foliage nitrogen concentration (1.0 = saturated)
+    scalarLAI                       => diag_data%var(iLookDIAG%scalarLAI)%dat(1,:),                      & ! intent(in): [dp] one-sided leaf area index (m2 m-2)
+    scalarSAI                       => diag_data%var(iLookDIAG%scalarSAI)%dat(1,:),                      & ! intent(in): [dp] one-sided stem area index (m2 m-2)
+    scalarExposedLAI                => diag_data%var(iLookDIAG%scalarExposedLAI)%dat(1,:),               & ! intent(in): [dp] exposed leaf area index after burial by snow (m2 m-2)
+    scalarExposedSAI                => diag_data%var(iLookDIAG%scalarExposedSAI)%dat(1,:),               & ! intent(in): [dp] exposed stem area index after burial by snow (m2 m-2)
+    scalarGrowingSeasonIndex        => diag_data%var(iLookDIAG%scalarGrowingSeasonIndex)%dat(1,:),       & ! intent(in): [dp] growing season index (0=off, 1=on)
+    scalarFoliageNitrogenFactor     => diag_data%var(iLookDIAG%scalarFoliageNitrogenFactor)%dat(1,:),    & ! intent(in): [dp] foliage nitrogen concentration (1.0 = saturated)
     ! input: aerodynamic resistance parameters
-    z0Snow                          => mpar_data%z0Snow_,                        & ! intent(in): [dp] roughness length of snow (m)
-    z0Soil                          => mpar_data%z0Soil_,                        & ! intent(in): [dp] roughness length of soil (m)
-    z0CanopyParam                   => mpar_data%z0Canopy_,                      & ! intent(in): [dp] roughness length of the canopy (m)
-    zpdFraction                     => mpar_data%zpdFraction_,                   & ! intent(in): [dp] zero plane displacement / canopy height (-)
-    critRichNumber                  => mpar_data%critRichNumber_,                & ! intent(in): [dp] critical value for the bulk Richardson number where turbulence ceases (-)
-    Louis79_bparam                  => mpar_data%Louis79_bparam_,                & ! intent(in): [dp] parameter in Louis (1979) stability function
-    Louis79_cStar                   => mpar_data%Louis79_cStar_,                 & ! intent(in): [dp] parameter in Louis (1979) stability function
-    Mahrt87_eScale                  => mpar_data%Mahrt87_eScale_,                & ! intent(in): [dp] exponential scaling factor in the Mahrt (1987) stability function
-    windReductionParam              => mpar_data%windReductionParam_,            & ! intent(in): [dp] canopy wind reduction parameter (-)
-    leafExchangeCoeff               => mpar_data%leafExchangeCoeff_,             & ! intent(in): [dp] turbulent exchange coeff between canopy surface and canopy air ( m s-(1/2) )
-    leafDimension                   => mpar_data%leafDimension_,                 & ! intent(in): [dp] characteristic leaf dimension (m)
+    z0Snow                          => mpar_data%var(iLookPARAM%z0Snow)%dat(1,:),                        & ! intent(in): [dp] roughness length of snow (m)
+    z0Soil                          => mpar_data%var(iLookPARAM%z0Soil)%dat(1,:),                        & ! intent(in): [dp] roughness length of soil (m)
+    z0CanopyParam                   => mpar_data%var(iLookPARAM%z0Canopy)%dat(1,:),                      & ! intent(in): [dp] roughness length of the canopy (m)
+    zpdFraction                     => mpar_data%var(iLookPARAM%zpdFraction)%dat(1,:),                   & ! intent(in): [dp] zero plane displacement / canopy height (-)
+    critRichNumber                  => mpar_data%var(iLookPARAM%critRichNumber)%dat(1,:),                & ! intent(in): [dp] critical value for the bulk Richardson number where turbulence ceases (-)
+    Louis79_bparam                  => mpar_data%var(iLookPARAM%Louis79_bparam)%dat(1,:),                & ! intent(in): [dp] parameter in Louis (1979) stability function
+    Louis79_cStar                   => mpar_data%var(iLookPARAM%Louis79_cStar)%dat(1,:),                 & ! intent(in): [dp] parameter in Louis (1979) stability function
+    Mahrt87_eScale                  => mpar_data%var(iLookPARAM%Mahrt87_eScale)%dat(1,:),                & ! intent(in): [dp] exponential scaling factor in the Mahrt (1987) stability function
+    windReductionParam              => mpar_data%var(iLookPARAM%windReductionParam)%dat(1,:),            & ! intent(in): [dp] canopy wind reduction parameter (-)
+    leafExchangeCoeff               => mpar_data%var(iLookPARAM%leafExchangeCoeff)%dat(1,:),             & ! intent(in): [dp] turbulent exchange coeff between canopy surface and canopy air ( m s-(1/2) )
+    leafDimension                   => mpar_data%var(iLookPARAM%leafDimension)%dat(1,:),                 & ! intent(in): [dp] characteristic leaf dimension (m)
     ! input: soil stress parameters
-    theta_sat                       => mpar_data%theta_sat_,                     & ! intent(in): [dp] soil porosity (-)
-    theta_res                       => mpar_data%theta_res_,                     & ! intent(in): [dp] residual volumetric liquid water content (-)
-    plantWiltPsi                    => mpar_data%plantWiltPsi_,                  & ! intent(in): [dp] matric head at wilting point (m)
-    soilStressParam                 => mpar_data%soilStressParam_,               & ! intent(in): [dp] parameter in the exponential soil stress function (-)
-    critSoilWilting                 => mpar_data%critSoilWilting_,               & ! intent(in): [dp] critical vol. liq. water content when plants are wilting (-)
-    critSoilTranspire               => mpar_data%critSoilTranspire_,             & ! intent(in): [dp] critical vol. liq. water content when transpiration is limited (-)
-    critAquiferTranspire            => mpar_data%critAquiferTranspire_,          & ! intent(in): [dp] critical aquifer storage value when transpiration is limited (m)
-    minStomatalResistance           => mpar_data%minStomatalResistance_,         & ! intent(in): [dp] mimimum stomatal resistance (s m-1)
+    theta_sat                       => mpar_data%var(iLookPARAM%theta_sat)%dat,                     & ! intent(in): [dp] soil porosity (-)
+    theta_res                       => mpar_data%var(iLookPARAM%theta_res)%dat,                     & ! intent(in): [dp] residual volumetric liquid water content (-)
+    plantWiltPsi                    => mpar_data%var(iLookPARAM%plantWiltPsi)%dat(1,:),                  & ! intent(in): [dp] matric head at wilting point (m)
+    soilStressParam                 => mpar_data%var(iLookPARAM%soilStressParam)%dat(1,:),               & ! intent(in): [dp] parameter in the exponential soil stress function (-)
+    critSoilWilting                 => mpar_data%var(iLookPARAM%critSoilWilting)%dat(1,:),               & ! intent(in): [dp] critical vol. liq. water content when plants are wilting (-)
+    critSoilTranspire               => mpar_data%var(iLookPARAM%critSoilTranspire)%dat(1,:),             & ! intent(in): [dp] critical vol. liq. water content when transpiration is limited (-)
+    critAquiferTranspire            => mpar_data%var(iLookPARAM%critAquiferTranspire)%dat(1,:),          & ! intent(in): [dp] critical aquifer storage value when transpiration is limited (m)
+    minStomatalResistance           => mpar_data%var(iLookPARAM%minStomatalResistance)%dat(1,:),         & ! intent(in): [dp] mimimum stomatal resistance (s m-1)
     ! input: forcing at the upper boundary
-    mHeight                         => diag_data%scalarAdjMeasHeight,            & ! intent(in): [dp] measurement height, adjusted to be above vegetation canopy and snow (m)
-    airtemp                         => forc_data%airtemp,                              & ! intent(in): [dp] air temperature at adjusted measurement height (K)
-    windspd                         => forc_data%windspd,                              & ! intent(in): [dp] wind speed at adjusted measurement height (m s-1)
-    airpres                         => forc_data%airpres,                              & ! intent(in): [dp] air pressure at adjusted measurement height (Pa)
-    LWRadAtm                        => forc_data%LWRadAtm,                             & ! intent(in): [dp] downwelling longwave radiation at the upper boundary (W m-2)
-    scalarVPair                     => diag_data%scalarVPair,                    & ! intent(in): [dp] vapor pressure at adjusted measurement height (Pa)
-    scalarO2air                     => diag_data%scalarO2air,                    & ! intent(in): [dp] atmospheric o2 concentration (Pa)
-    scalarCO2air                    => diag_data%scalarCO2air,                   & ! intent(in): [dp] atmospheric co2 concentration (Pa)
-    scalarTwetbulb                  => diag_data%scalarTwetbulb,                 & ! intent(in): [dp] wetbulb temperature (K)
-    scalarRainfall                  => flux_data%ixScalarRainfall,                 & ! intent(in): [dp] computed rainfall rate (kg m-2 s-1)
-    scalarSnowfall                  => flux_data%ixScalarSnowfall,                 & ! intent(in): [dp] computed snowfall rate (kg m-2 s-1)
-    scalarThroughfallRain           => flux_data%ixScalarThroughfallRain,          & ! intent(in): [dp] rainfall through the vegetation canopy (kg m-2 s-1)
-    scalarThroughfallSnow           => flux_data%ixScalarThroughfallSnow,          & ! intent(in): [dp] snowfall through the vegetation canopy (kg m-2 s-1)
+    mHeight                         => diag_data%var(iLookDIAG%scalarAdjMeasHeight)%dat(1,:),            & ! intent(in): [dp] measurement height, adjusted to be above vegetation canopy and snow (m)
+    airtemp                         => forc_data%var(iLookFORCE%airtemp)%dat,                              & ! intent(in): [dp] air temperature at adjusted measurement height (K)
+    windspd                         => forc_data%var(iLookFORCE%windspd)%dat,                              & ! intent(in): [dp] wind speed at adjusted measurement height (m s-1)
+    airpres                         => forc_data%var(iLookFORCE%airpres)%dat,                              & ! intent(in): [dp] air pressure at adjusted measurement height (Pa)
+    LWRadAtm                        => forc_data%var(iLookFORCE%LWRadAtm)%dat,                             & ! intent(in): [dp] downwelling longwave radiation at the upper boundary (W m-2)
+    scalarVPair                     => diag_data%var(iLookDIAG%scalarVPair)%dat(1,:),                    & ! intent(in): [dp] vapor pressure at adjusted measurement height (Pa)
+    scalarO2air                     => diag_data%var(iLookDIAG%scalarO2air)%dat(1,:),                    & ! intent(in): [dp] atmospheric o2 concentration (Pa)
+    scalarCO2air                    => diag_data%var(iLookDIAG%scalarCO2air)%dat(1,:),                   & ! intent(in): [dp] atmospheric co2 concentration (Pa)
+    scalarTwetbulb                  => diag_data%var(iLookDIAG%scalarTwetbulb)%dat(1,:),                 & ! intent(in): [dp] wetbulb temperature (K)
+    scalarRainfall                  => flux_data%var(iLookFLUX%scalarRainfall)%ixStart,                 & ! intent(in): [dp] computed rainfall rate (kg m-2 s-1)
+    scalarSnowfall                  => flux_data%var(iLookFLUX%scalarSnowfall)%ixStart,                 & ! intent(in): [dp] computed snowfall rate (kg m-2 s-1)
+    scalarThroughfallRain           => flux_data%var(iLookFLUX%scalarThroughfallRain)%ixStart,          & ! intent(in): [dp] rainfall through the vegetation canopy (kg m-2 s-1)
+    scalarThroughfallSnow           => flux_data%var(iLookFLUX%scalarThroughfallSnow)%ixStart,          & ! intent(in): [dp] snowfall through the vegetation canopy (kg m-2 s-1)
     ! input: water storage
     ! NOTE: soil stress only computed at the start of the substep (firstFluxCall=.true.)
-    scalarSWE                       => prog_data%scalarSWE,                      & ! intent(in): [dp]    snow water equivalent on the ground (kg m-2)
-    scalarSnowDepth                 => prog_data%scalarSnowDepth,                & ! intent(in): [dp]    snow depth on the ground surface (m)
-    scalarGroundSnowFraction        => diag_data%scalarGroundSnowFraction,       & ! intent(in): [dp] fraction of ground covered with snow (-)
-    mLayerVolFracLiq                => prog_data%mLayerVolFracLiq,                  & ! intent(in): [dp(:)] volumetric fraction of liquid water in each layer (-)
-    mLayerMatricHead                => prog_data%mLayerMatricHead,                  & ! intent(in): [dp(:)] matric head in each soil layer (m)
-    localAquiferStorage             => prog_data%scalarAquiferStorage,           & ! intent(in): [dp]    aquifer storage for the local column (m)
-    basinAquiferStorage             => bvar_data%basin__AquiferStorage,          & ! intent(in): [dp]    aquifer storage for the single basin (m)
+    scalarSWE                       => prog_data%var(iLookPROG%scalarSWE)%dat(1,:),                      & ! intent(in): [dp]    snow water equivalent on the ground (kg m-2)
+    scalarSnowDepth                 => prog_data%var(iLookPROG%scalarSnowDepth)%dat(1,:),                & ! intent(in): [dp]    snow depth on the ground surface (m)
+    scalarGroundSnowFraction        => diag_data%var(iLookDIAG%scalarGroundSnowFraction)%dat(1,:),       & ! intent(in): [dp] fraction of ground covered with snow (-)
+    mLayerVolFracLiq                => prog_data%var(iLookPROG%mLayerVolFracLiq)%dat,                  & ! intent(in): [dp(:)] volumetric fraction of liquid water in each layer (-)
+    mLayerMatricHead                => prog_data%var(iLookPROG%mLayerMatricHead)%dat,                  & ! intent(in): [dp(:)] matric head in each soil layer (m)
+    localAquiferStorage             => prog_data%var(iLookPROG%scalarAquiferStorage)%dat(1,:),           & ! intent(in): [dp]    aquifer storage for the local column (m)
+    basinAquiferStorage             => bvar_data%var(iLookBVAR%basin__AquiferStorage)%dat(1,:),          & ! intent(in): [dp]    aquifer storage for the single basin (m)
     ! input: shortwave radiation fluxes
-    scalarCanopySunlitLAI           => diag_data%scalarCanopySunlitLAI,          & ! intent(in): [dp] sunlit leaf area (-)
-    scalarCanopyShadedLAI           => diag_data%scalarCanopyShadedLAI,          & ! intent(in): [dp] shaded leaf area (-)
-    scalarCanopySunlitPAR           => flux_data%ixScalarCanopySunlitPAR,          & ! intent(in): [dp] average absorbed par for sunlit leaves (w m-2)
-    scalarCanopyShadedPAR           => flux_data%ixScalarCanopyShadedPAR,          & ! intent(in): [dp] average absorbed par for shaded leaves (w m-2)
-    scalarCanopyAbsorbedSolar       => flux_data%ixScalarCanopyAbsorbedSolar,      & ! intent(in): [dp] solar radiation absorbed by canopy (W m-2)
-    scalarGroundAbsorbedSolar       => flux_data%ixScalarGroundAbsorbedSolar,      & ! intent(in): [dp] solar radiation absorbed by ground (W m-2)
+    scalarCanopySunlitLAI           => diag_data%var(iLookDIAG%scalarCanopySunlitLAI)%dat(1,:),          & ! intent(in): [dp] sunlit leaf area (-)
+    scalarCanopyShadedLAI           => diag_data%var(iLookDIAG%scalarCanopyShadedLAI)%dat(1,:),          & ! intent(in): [dp] shaded leaf area (-)
+    scalarCanopySunlitPAR           => flux_data%var(iLookFLUX%scalarCanopySunlitPAR)%ixStart,          & ! intent(in): [dp] average absorbed par for sunlit leaves (w m-2)
+    scalarCanopyShadedPAR           => flux_data%var(iLookFLUX%scalarCanopyShadedPAR)%ixStart,          & ! intent(in): [dp] average absorbed par for shaded leaves (w m-2)
+    scalarCanopyAbsorbedSolar       => flux_data%var(iLookFLUX%scalarCanopyAbsorbedSolar)%ixStart,      & ! intent(in): [dp] solar radiation absorbed by canopy (W m-2)
+    scalarGroundAbsorbedSolar       => flux_data%var(iLookFLUX%scalarGroundAbsorbedSolar)%ixStart,      & ! intent(in): [dp] solar radiation absorbed by ground (W m-2)
     ! output: fraction of wetted canopy area
-    scalarCanopyWetFraction         => diag_data%scalarCanopyWetFraction,        & ! intent(out): [dp] fraction of canopy that is wet
+    scalarCanopyWetFraction         => diag_data%var(iLookDIAG%scalarCanopyWetFraction)%dat(1,:),        & ! intent(out): [dp] fraction of canopy that is wet
     ! output: longwave radiation fluxes
-    scalarCanopyEmissivity          => diag_data%scalarCanopyEmissivity,         & ! intent(out): [dp] effective emissivity of the canopy (-)
-    scalarLWRadCanopy               => flux_data%ixScalarLWRadCanopy,              & ! intent(out): [dp] longwave radiation emitted from the canopy (W m-2)
-    scalarLWRadGround               => flux_data%ixScalarLWRadGround,              & ! intent(out): [dp] longwave radiation emitted at the ground surface (W m-2)
-    scalarLWRadUbound2Canopy        => flux_data%ixScalarLWRadUbound2Canopy,       & ! intent(out): [dp] downward atmospheric longwave radiation absorbed by the canopy (W m-2)
-    scalarLWRadUbound2Ground        => flux_data%ixScalarLWRadUbound2Ground,       & ! intent(out): [dp] downward atmospheric longwave radiation absorbed by the ground (W m-2)
-    scalarLWRadUbound2Ubound        => flux_data%ixScalarLWRadUbound2Ubound,       & ! intent(out): [dp] atmospheric radiation reflected by the ground and lost thru upper boundary (W m-2)
-    scalarLWRadCanopy2Ubound        => flux_data%ixScalarLWRadCanopy2Ubound,       & ! intent(out): [dp] longwave radiation emitted from canopy lost thru upper boundary (W m-2)
-    scalarLWRadCanopy2Ground        => flux_data%ixScalarLWRadCanopy2Ground,       & ! intent(out): [dp] longwave radiation emitted from canopy absorbed by the ground (W m-2)
-    scalarLWRadCanopy2Canopy        => flux_data%ixScalarLWRadCanopy2Canopy,       & ! intent(out): [dp] canopy longwave reflected from ground and absorbed by the canopy (W m-2)
-    scalarLWRadGround2Ubound        => flux_data%ixScalarLWRadGround2Ubound,       & ! intent(out): [dp] longwave radiation emitted from ground lost thru upper boundary (W m-2)
-    scalarLWRadGround2Canopy        => flux_data%ixScalarLWRadGround2Canopy,       & ! intent(out): [dp] longwave radiation emitted from ground and absorbed by the canopy (W m-2)
-    scalarLWNetCanopy               => flux_data%ixScalarLWNetCanopy,              & ! intent(out): [dp] net longwave radiation at the canopy (W m-2)
-    scalarLWNetGround               => flux_data%ixScalarLWNetGround,              & ! intent(out): [dp] net longwave radiation at the ground surface (W m-2)
-    scalarLWNetUbound               => flux_data%ixScalarLWNetUbound,              & ! intent(out): [dp] net longwave radiation at the upper boundary (W m-2)
+    scalarCanopyEmissivity          => diag_data%var(iLookDIAG%scalarCanopyEmissivity)%dat(1,:),         & ! intent(out): [dp] effective emissivity of the canopy (-)
+    scalarLWRadCanopy               => flux_data%var(iLookFLUX%ScalarLWRadCanopy)%ixStart,              & ! intent(out): [dp] longwave radiation emitted from the canopy (W m-2)
+    scalarLWRadGround               => flux_data%var(iLookFLUX%ScalarLWRadGround)%ixStart,              & ! intent(out): [dp] longwave radiation emitted at the ground surface (W m-2)
+    scalarLWRadUbound2Canopy        => flux_data%var(iLookFLUX%ScalarLWRadUbound2Canopy)%ixStart,       & ! intent(out): [dp] downward atmospheric longwave radiation absorbed by the canopy (W m-2)
+    scalarLWRadUbound2Ground        => flux_data%var(iLookFLUX%ScalarLWRadUbound2Ground)%ixStart,       & ! intent(out): [dp] downward atmospheric longwave radiation absorbed by the ground (W m-2)
+    scalarLWRadUbound2Ubound        => flux_data%var(iLookFLUX%ScalarLWRadUbound2Ubound)%ixStart,       & ! intent(out): [dp] atmospheric radiation reflected by the ground and lost thru upper boundary (W m-2)
+    scalarLWRadCanopy2Ubound        => flux_data%var(iLookFLUX%ScalarLWRadCanopy2Ubound)%ixStart,       & ! intent(out): [dp] longwave radiation emitted from canopy lost thru upper boundary (W m-2)
+    scalarLWRadCanopy2Ground        => flux_data%var(iLookFLUX%ScalarLWRadCanopy2Ground)%ixStart,       & ! intent(out): [dp] longwave radiation emitted from canopy absorbed by the ground (W m-2)
+    scalarLWRadCanopy2Canopy        => flux_data%var(iLookFLUX%ScalarLWRadCanopy2Canopy)%ixStart,       & ! intent(out): [dp] canopy longwave reflected from ground and absorbed by the canopy (W m-2)
+    scalarLWRadGround2Ubound        => flux_data%var(iLookFLUX%ScalarLWRadGround2Ubound)%ixStart,       & ! intent(out): [dp] longwave radiation emitted from ground lost thru upper boundary (W m-2)
+    scalarLWRadGround2Canopy        => flux_data%var(iLookFLUX%ScalarLWRadGround2Canopy)%ixStart,       & ! intent(out): [dp] longwave radiation emitted from ground and absorbed by the canopy (W m-2)
+    scalarLWNetCanopy               => flux_data%var(iLookFLUX%ScalarLWNetCanopy)%ixStart,              & ! intent(out): [dp] net longwave radiation at the canopy (W m-2)
+    scalarLWNetGround               => flux_data%var(iLookFLUX%ScalarLWNetGround)%ixStart,              & ! intent(out): [dp] net longwave radiation at the ground surface (W m-2)
+    scalarLWNetUbound               => flux_data%var(iLookFLUX%ScalarLWNetUbound)%ixStart,              & ! intent(out): [dp] net longwave radiation at the upper boundary (W m-2)
     ! output: aerodynamic resistance
-    scalarZ0Canopy                  => diag_data%scalarZ0Canopy,                 & ! intent(out): [dp] roughness length of the canopy (m)
-    scalarWindReductionFactor       => diag_data%scalarWindReductionFactor,      & ! intent(out): [dp] canopy wind reduction factor (-)
-    scalarZeroPlaneDisplacement     => diag_data%scalarZeroPlaneDisplacement,    & ! intent(out): [dp] zero plane displacement (m)
-    scalarRiBulkCanopy              => diag_data%scalarRiBulkCanopy,             & ! intent(out): [dp] bulk Richardson number for the canopy (-)
-    scalarRiBulkGround              => diag_data%scalarRiBulkGround,             & ! intent(out): [dp] bulk Richardson number for the ground surface (-)
-    scalarEddyDiffusCanopyTop       => flux_data%ixScalarEddyDiffusCanopyTop,      & ! intent(out): [dp] eddy diffusivity for heat at the top of the canopy (m2 s-1)
-    scalarFrictionVelocity          => flux_data%ixScalarFrictionVelocity,         & ! intent(out): [dp] friction velocity (m s-1)
-    scalarWindspdCanopyTop          => flux_data%ixScalarWindspdCanopyTop,         & ! intent(out): [dp] windspeed at the top of the canopy (m s-1)
-    scalarWindspdCanopyBottom       => flux_data%ixScalarWindspdCanopyBottom,      & ! intent(out): [dp] windspeed at the height of the bottom of the canopy (m s-1)
-    scalarLeafResistance            => flux_data%ixScalarLeafResistance,           & ! intent(out): [dp] mean leaf boundary layer resistance per unit leaf area (s m-1)
-    scalarGroundResistance          => flux_data%ixScalarGroundResistance,         & ! intent(out): [dp] below canopy aerodynamic resistance (s m-1)
-    scalarCanopyResistance          => flux_data%ixScalarCanopyResistance,         & ! intent(out): [dp] above canopy aerodynamic resistance (s m-1)
+    scalarZ0Canopy                  => diag_data%var(iLookDIAG%scalarZ0Canopy)%dat(1,:),                 & ! intent(out): [dp] roughness length of the canopy (m)
+    scalarWindReductionFactor       => diag_data%var(iLookDIAG%scalarWindReductionFactor)%dat(1,:),      & ! intent(out): [dp] canopy wind reduction factor (-)
+    scalarZeroPlaneDisplacement     => diag_data%var(iLookDIAG%scalarZeroPlaneDisplacement)%dat(1,:),    & ! intent(out): [dp] zero plane displacement (m)
+    scalarRiBulkCanopy              => diag_data%var(iLookDIAG%scalarRiBulkCanopy)%dat(1,:),             & ! intent(out): [dp] bulk Richardson number for the canopy (-)
+    scalarRiBulkGround              => diag_data%var(iLookDIAG%scalarRiBulkGround)%dat(1,:),             & ! intent(out): [dp] bulk Richardson number for the ground surface (-)
+    scalarEddyDiffusCanopyTop       => flux_data%var(iLookFLUX%ScalarEddyDiffusCanopyTop)%ixStart,      & ! intent(out): [dp] eddy diffusivity for heat at the top of the canopy (m2 s-1)
+    scalarFrictionVelocity          => flux_data%var(iLookFLUX%ScalarFrictionVelocity)%ixStart,         & ! intent(out): [dp] friction velocity (m s-1)
+    scalarWindspdCanopyTop          => flux_data%var(iLookFLUX%ScalarWindspdCanopyTop)%ixStart,         & ! intent(out): [dp] windspeed at the top of the canopy (m s-1)
+    scalarWindspdCanopyBottom       => flux_data%var(iLookFLUX%ScalarWindspdCanopyBottom)%ixStart,      & ! intent(out): [dp] windspeed at the height of the bottom of the canopy (m s-1)
+    scalarLeafResistance            => flux_data%var(iLookFLUX%ScalarLeafResistance)%ixStart,           & ! intent(out): [dp] mean leaf boundary layer resistance per unit leaf area (s m-1)
+    scalarGroundResistance          => flux_data%var(iLookFLUX%ScalarGroundResistance)%ixStart,         & ! intent(out): [dp] below canopy aerodynamic resistance (s m-1)
+    scalarCanopyResistance          => flux_data%var(iLookFLUX%ScalarCanopyResistance)%ixStart,         & ! intent(out): [dp] above canopy aerodynamic resistance (s m-1)
     ! input/output: soil resistance -- intent(in) and intent(inout) because only called at the first flux call
-    mLayerRootDensity               => diag_data%mLayerRootDensity,                 & ! intent(in):    [dp] root density in each layer (-)
-    scalarAquiferRootFrac           => diag_data%scalarAquiferRootFrac,          & ! intent(in):    [dp] fraction of roots below the lowest soil layer (-)
-    scalarTranspireLim              => diag_data%scalarTranspireLim,             & ! intent(inout): [dp] weighted average of the transpiration limiting factor (-)
-    mLayerTranspireLim              => diag_data%mLayerTranspireLim,                & ! intent(inout): [dp] transpiration limiting factor in each layer (-)
-    scalarTranspireLimAqfr          => diag_data%scalarTranspireLimAqfr,         & ! intent(inout): [dp] transpiration limiting factor for the aquifer (-)
-    scalarSoilRelHumidity           => diag_data%scalarSoilRelHumidity,          & ! intent(inout): [dp] relative humidity in the soil pores [0-1]
-    scalarSoilResistance            => flux_data%ixScalarSoilResistance,           & ! intent(inout): [dp] resistance from the soil (s m-1)
+    mLayerRootDensity               => diag_data%var(iLookDIAG%mLayerRootDensity)%dat,                 & ! intent(in):    [dp] root density in each layer (-)
+    scalarAquiferRootFrac           => diag_data%var(iLookDIAG%scalarAquiferRootFrac)%dat(1,:),          & ! intent(in):    [dp] fraction of roots below the lowest soil layer (-)
+    scalarTranspireLim              => diag_data%var(iLookDIAG%scalarTranspireLim)%dat(1,:),             & ! intent(inout): [dp] weighted average of the transpiration limiting factor (-)
+    mLayerTranspireLim              => diag_data%var(iLookDIAG%mLayerTranspireLim)%dat,                & ! intent(inout): [dp] transpiration limiting factor in each layer (-)
+    scalarTranspireLimAqfr          => diag_data%var(iLookDIAG%scalarTranspireLimAqfr)%dat(1,:),         & ! intent(inout): [dp] transpiration limiting factor for the aquifer (-)
+    scalarSoilRelHumidity           => diag_data%var(iLookDIAG%scalarSoilRelHumidity)%dat(1,:),          & ! intent(inout): [dp] relative humidity in the soil pores [0-1]
+    scalarSoilResistance            => flux_data%var(iLookFLUX%ScalarSoilResistance)%ixStart,           & ! intent(inout): [dp] resistance from the soil (s m-1)
     ! input/output: stomatal resistance -- intent(inout) because only called at the first flux call
-    scalarStomResistSunlit          => flux_data%ixScalarStomResistSunlit,         & ! intent(inout): [dp] stomatal resistance for sunlit leaves (s m-1)
-    scalarStomResistShaded          => flux_data%ixScalarStomResistShaded,         & ! intent(inout): [dp] stomatal resistance for shaded leaves (s m-1)
-    scalarPhotosynthesisSunlit      => flux_data%ixScalarPhotosynthesisSunlit,     & ! intent(inout): [dp] sunlit photosynthesis (umolco2 m-2 s-1)
-    scalarPhotosynthesisShaded      => flux_data%ixScalarPhotosynthesisShaded,     & ! intent(inout): [dp] shaded photosynthesis (umolco2 m-2 s-1)
+    scalarStomResistSunlit          => flux_data%var(iLookFLUX%ScalarStomResistSunlit)%ixStart,         & ! intent(inout): [dp] stomatal resistance for sunlit leaves (s m-1)
+    scalarStomResistShaded          => flux_data%var(iLookFLUX%ScalarStomResistShaded)%ixStart,         & ! intent(inout): [dp] stomatal resistance for shaded leaves (s m-1)
+    scalarPhotosynthesisSunlit      => flux_data%var(iLookFLUX%ScalarPhotosynthesisSunlit)%ixStart,     & ! intent(inout): [dp] sunlit photosynthesis (umolco2 m-2 s-1)
+    scalarPhotosynthesisShaded      => flux_data%var(iLookFLUX%ScalarPhotosynthesisShaded)%ixStart,     & ! intent(inout): [dp] shaded photosynthesis (umolco2 m-2 s-1)
     ! output: turbulent heat fluxes
-    scalarLatHeatSubVapCanopy       => diag_data%scalarLatHeatSubVapCanopy,      & ! intent(inout): [dp] latent heat of sublimation/vaporization for the vegetation canopy (J kg-1)
-    scalarLatHeatSubVapGround       => diag_data%scalarLatHeatSubVapGround,      & ! intent(inout): [dp] latent heat of sublimation/vaporization for the ground surface (J kg-1)
-    scalarSatVP_canopyTemp          => diag_data%scalarSatVP_CanopyTemp,         & ! intent(out):   [dp] saturation vapor pressure at the temperature of the vegetation canopy (Pa)
-    scalarSatVP_groundTemp          => diag_data%scalarSatVP_GroundTemp,         & ! intent(out):   [dp] saturation vapor pressure at the temperature of the ground surface (Pa)
-    scalarSenHeatTotal              => flux_data%ixScalarSenHeatTotal,             & ! intent(out):   [dp] sensible heat from the canopy air space to the atmosphere (W m-2)
-    scalarSenHeatCanopy             => flux_data%ixScalarSenHeatCanopy,            & ! intent(out):   [dp] sensible heat flux from the canopy to the canopy air space (W m-2)
-    scalarSenHeatGround             => flux_data%ixScalarSenHeatGround,            & ! intent(out):   [dp] sensible heat flux from ground surface below vegetation (W m-2)
-    scalarLatHeatTotal              => flux_data%ixScalarLatHeatTotal,             & ! intent(out):   [dp] latent heat from the canopy air space to the atmosphere (W m-2)
-    scalarLatHeatCanopyEvap         => flux_data%ixScalarLatHeatCanopyEvap,        & ! intent(out):   [dp] latent heat flux for evaporation from the canopy to the canopy air space (W m-2)
-    scalarLatHeatCanopyTrans        => flux_data%ixScalarLatHeatCanopyTrans,       & ! intent(out):   [dp] latent heat flux for transpiration from the canopy to the canopy air space (W m-2)
-    scalarLatHeatGround             => flux_data%ixScalarLatHeatGround,            & ! intent(out):   [dp] latent heat flux from ground surface below vegetation (W m-2)
+    scalarLatHeatSubVapCanopy       => diag_data%var(iLookDIAG%scalarLatHeatSubVapCanopy)%dat(1,:),      & ! intent(inout): [dp] latent heat of sublimation/vaporization for the vegetation canopy (J kg-1)
+    scalarLatHeatSubVapGround       => diag_data%var(iLookDIAG%scalarLatHeatSubVapGround)%dat(1,:),      & ! intent(inout): [dp] latent heat of sublimation/vaporization for the ground surface (J kg-1)
+    scalarSatVP_canopyTemp          => diag_data%var(iLookDIAG%scalarSatVP_CanopyTemp)%dat(1,:),         & ! intent(out):   [dp] saturation vapor pressure at the temperature of the vegetation canopy (Pa)
+    scalarSatVP_groundTemp          => diag_data%var(iLookDIAG%scalarSatVP_GroundTemp)%dat(1,:),         & ! intent(out):   [dp] saturation vapor pressure at the temperature of the ground surface (Pa)
+    scalarSenHeatTotal              => flux_data%var(iLookFLUX%ScalarSenHeatTotal)%ixStart,             & ! intent(out):   [dp] sensible heat from the canopy air space to the atmosphere (W m-2)
+    scalarSenHeatCanopy             => flux_data%var(iLookFLUX%ScalarSenHeatCanopy)%ixStart,            & ! intent(out):   [dp] sensible heat flux from the canopy to the canopy air space (W m-2)
+    scalarSenHeatGround             => flux_data%var(iLookFLUX%ScalarSenHeatGround)%ixStart,            & ! intent(out):   [dp] sensible heat flux from ground surface below vegetation (W m-2)
+    scalarLatHeatTotal              => flux_data%var(iLookFLUX%ScalarLatHeatTotal)%ixStart,             & ! intent(out):   [dp] latent heat from the canopy air space to the atmosphere (W m-2)
+    scalarLatHeatCanopyEvap         => flux_data%var(iLookFLUX%ScalarLatHeatCanopyEvap)%ixStart,        & ! intent(out):   [dp] latent heat flux for evaporation from the canopy to the canopy air space (W m-2)
+    scalarLatHeatCanopyTrans        => flux_data%var(iLookFLUX%ScalarLatHeatCanopyTrans)%ixStart,       & ! intent(out):   [dp] latent heat flux for transpiration from the canopy to the canopy air space (W m-2)
+    scalarLatHeatGround             => flux_data%var(iLookFLUX%ScalarLatHeatGround)%ixStart,            & ! intent(out):   [dp] latent heat flux from ground surface below vegetation (W m-2)
     ! output: advective heat fluxes
-    scalarCanopyAdvectiveHeatFlux   => flux_data%ixScalarCanopyAdvectiveHeatFlux,  & ! intent(out): [dp] heat advected to the canopy surface with rain + snow (W m-2)
-    scalarGroundAdvectiveHeatFlux   => flux_data%ixScalarGroundAdvectiveHeatFlux,  & ! intent(out): [dp] heat advected to the ground surface with throughfall (W m-2)
+    scalarCanopyAdvectiveHeatFlux   => flux_data%var(iLookFLUX%ScalarCanopyAdvectiveHeatFlux)%ixStart,  & ! intent(out): [dp] heat advected to the canopy surface with rain + snow (W m-2)
+    scalarGroundAdvectiveHeatFlux   => flux_data%var(iLookFLUX%ScalarGroundAdvectiveHeatFlux)%ixStart,  & ! intent(out): [dp] heat advected to the ground surface with throughfall (W m-2)
     ! output: mass fluxes
-    scalarCanopySublimation         => flux_data%ixScalarCanopySublimation,        & ! intent(out): [dp] canopy sublimation/frost (kg m-2 s-1)
-    scalarSnowSublimation           => flux_data%ixScalarSnowSublimation,          & ! intent(out): [dp] snow sublimation/frost -- below canopy or non-vegetated (kg m-2 s-1)
+    scalarCanopySublimation         => flux_data%var(iLookFLUX%ScalarCanopySublimation)%ixStart,        & ! intent(out): [dp] canopy sublimation/frost (kg m-2 s-1)
+    scalarSnowSublimation           => flux_data%var(iLookFLUX%ScalarSnowSublimation)%ixStart,          & ! intent(out): [dp] snow sublimation/frost -- below canopy or non-vegetated (kg m-2 s-1)
     ! input/output: canopy air space variables
-    scalarVP_CanopyAir              => diag_data%scalarVP_CanopyAir,             & ! intent(inout): [dp] vapor pressure of the canopy air space (Pa)
-    scalarCanopyStabilityCorrection => diag_data%scalarCanopyStabilityCorrection,& ! intent(inout): [dp] stability correction for the canopy (-)
-    scalarGroundStabilityCorrection => diag_data%scalarGroundStabilityCorrection,& ! intent(inout): [dp] stability correction for the ground surface (-)
+    scalarVP_CanopyAir              => diag_data%var(iLookDIAG%scalarVP_CanopyAir)%dat(1,:),             & ! intent(inout): [dp] vapor pressure of the canopy air space (Pa)
+    scalarCanopyStabilityCorrection => diag_data%var(iLookDIAG%scalarCanopyStabilityCorrection)%dat(1,:),& ! intent(inout): [dp] stability correction for the canopy (-)
+    scalarGroundStabilityCorrection => diag_data%var(iLookDIAG%scalarGroundStabilityCorrection)%dat(1,:),& ! intent(inout): [dp] stability correction for the ground surface (-)
     ! output: liquid water fluxes
-    scalarCanopyTranspiration       => flux_data%ixScalarCanopyTranspiration,      & ! intent(out): [dp] canopy transpiration (kg m-2 s-1)
-    scalarCanopyEvaporation         => flux_data%ixScalarCanopyEvaporation,        & ! intent(out): [dp] canopy evaporation/condensation (kg m-2 s-1)
-    scalarGroundEvaporation         => flux_data%ixScalarGroundEvaporation,        & ! intent(out): [dp] ground evaporation/condensation -- below canopy or non-vegetated (kg m-2 s-1)
+    scalarCanopyTranspiration       => flux_data%var(iLookFLUX%ScalarCanopyTranspiration)%ixStart,      & ! intent(out): [dp] canopy transpiration (kg m-2 s-1)
+    scalarCanopyEvaporation         => flux_data%var(iLookFLUX%ScalarCanopyEvaporation)%ixStart,        & ! intent(out): [dp] canopy evaporation/condensation (kg m-2 s-1)
+    scalarGroundEvaporation         => flux_data%var(iLookFLUX%ScalarGroundEvaporation)%ixStart,        & ! intent(out): [dp] ground evaporation/condensation -- below canopy or non-vegetated (kg m-2 s-1)
     ! output: derived fluxes
-    scalarTotalET                   => flux_data%ixScalarTotalET,                  & ! intent(out): [dp] total ET (kg m-2 s-1)
-    scalarNetRadiation              => flux_data%ixScalarNetRadiation,             & ! intent(out): [dp] net radiation (W m-2)
+    scalarTotalET                   => flux_data%var(iLookFLUX%ScalarTotalET)%ixStart,                  & ! intent(out): [dp] total ET (kg m-2 s-1)
+    scalarNetRadiation              => flux_data%var(iLookFLUX%ScalarNetRadiation)%ixStart,             & ! intent(out): [dp] net radiation (W m-2)
     ! output: liquid water fluxes associated with evaporation/transpiration (needed for coupling)
-    returnCanopyTranspiration => flux_data%ixScalarCanopyTranspiration,  & ! intent(out): [dp] canopy transpiration (kg m-2 s-1)
-    returnCanopyEvaporation   => flux_data%ixScalarCanopyEvaporation,    & ! intent(out): [dp] canopy evaporation/condensation (kg m-2 s-1)
-    returnGroundEvaporation   => flux_data%ixScalarGroundEvaporation,    & ! intent(out): [dp] ground evaporation/condensation -- below canopy or non-vegetated (kg m-2 s-1)
+    returnCanopyTranspiration => flux_data%var(iLookFLUX%ScalarCanopyTranspiration)%ixStart,  & ! intent(out): [dp] canopy transpiration (kg m-2 s-1)
+    returnCanopyEvaporation   => flux_data%var(iLookFLUX%ScalarCanopyEvaporation)%ixStart,    & ! intent(out): [dp] canopy evaporation/condensation (kg m-2 s-1)
+    returnGroundEvaporation   => flux_data%var(iLookFLUX%ScalarGroundEvaporation)%ixStart,    & ! intent(out): [dp] ground evaporation/condensation -- below canopy or non-vegetated (kg m-2 s-1)
     ! output: fluxes
-    canairNetFlux => flux_data%ixScalarCanairNetNrgFlux,                 & ! intent(out): [dp] net energy flux for the canopy air space (W m-2)
-    canopyNetFlux => flux_data%ixScalarCanopyNetNrgFlux,                 & ! intent(out): [dp] net energy flux for the vegetation canopy (W m-2)
-    groundNetFlux => flux_data%ixScalarGroundNetNrgFlux,                 & ! intent(out): [dp] net energy flux for the ground surface (W m-2)
+    canairNetFlux => flux_data%var(iLookFLUX%ScalarCanairNetNrgFlux)%ixStart,                 & ! intent(out): [dp] net energy flux for the canopy air space (W m-2)
+    canopyNetFlux => flux_data%var(iLookFLUX%ScalarCanopyNetNrgFlux)%ixStart,                 & ! intent(out): [dp] net energy flux for the vegetation canopy (W m-2)
+    groundNetFlux => flux_data%var(iLookFLUX%ScalarGroundNetNrgFlux)%ixStart,                 & ! intent(out): [dp] net energy flux for the ground surface (W m-2)
     ! output: energy flux derivatives
-    dCanairNetFlux_dCanairTemp => deriv_data%dCanairNetFlux_dCanairTemp,& ! intent(out): [dp] derivative in net canopy air space flux w.r.t. canopy air temperature (W m-2 K-1)
-    dCanairNetFlux_dCanopyTemp => deriv_data%dCanairNetFlux_dCanopyTemp,& ! intent(out): [dp] derivative in net canopy air space flux w.r.t. canopy temperature (W m-2 K-1)
-    dCanairNetFlux_dGroundTemp => deriv_data%dCanairNetFlux_dGroundTemp,& ! intent(out): [dp] derivative in net canopy air space flux w.r.t. ground temperature (W m-2 K-1)
-    dCanopyNetFlux_dCanairTemp => deriv_data%dCanopyNetFlux_dCanairTemp,& ! intent(out): [dp] derivative in net canopy flux w.r.t. canopy air temperature (W m-2 K-1)
-    dCanopyNetFlux_dCanopyTemp => deriv_data%dCanopyNetFlux_dCanopyTemp,& ! intent(out): [dp] derivative in net canopy flux w.r.t. canopy temperature (W m-2 K-1)
-    dCanopyNetFlux_dGroundTemp => deriv_data%dCanopyNetFlux_dGroundTemp,& ! intent(out): [dp] derivative in net canopy flux w.r.t. ground temperature (W m-2 K-1)
-    dGroundNetFlux_dCanairTemp => deriv_data%dGroundNetFlux_dCanairTemp,& ! intent(out): [dp] derivative in net ground flux w.r.t. canopy air temperature (W m-2 K-1)
-    dGroundNetFlux_dCanopyTemp => deriv_data%dGroundNetFlux_dCanopyTemp,& ! intent(out): [dp] derivative in net ground flux w.r.t. canopy temperature (W m-2 K-1)
-    dGroundNetFlux_dGroundTemp => deriv_data%dGroundNetFlux_dGroundTemp,& ! intent(out): [dp] derivative in net ground flux w.r.t. ground temperature (W m-2 K-1)
+    dCanairNetFlux_dCanairTemp => deriv_data%var(iLookDERIV%dCanairNetFlux_dCanairTemp)%dat(1,:),& ! intent(out): [dp] derivative in net canopy air space flux w.r.t. canopy air temperature (W m-2 K-1)
+    dCanairNetFlux_dCanopyTemp => deriv_data%var(iLookDERIV%dCanairNetFlux_dCanopyTemp)%dat(1,:),& ! intent(out): [dp] derivative in net canopy air space flux w.r.t. canopy temperature (W m-2 K-1)
+    dCanairNetFlux_dGroundTemp => deriv_data%var(iLookDERIV%dCanairNetFlux_dGroundTemp)%dat(1,:),& ! intent(out): [dp] derivative in net canopy air space flux w.r.t. ground temperature (W m-2 K-1)
+    dCanopyNetFlux_dCanairTemp => deriv_data%var(iLookDERIV%dCanopyNetFlux_dCanairTemp)%dat(1,:),& ! intent(out): [dp] derivative in net canopy flux w.r.t. canopy air temperature (W m-2 K-1)
+    dCanopyNetFlux_dCanopyTemp => deriv_data%var(iLookDERIV%dCanopyNetFlux_dCanopyTemp)%dat(1,:),& ! intent(out): [dp] derivative in net canopy flux w.r.t. canopy temperature (W m-2 K-1)
+    dCanopyNetFlux_dGroundTemp => deriv_data%var(iLookDERIV%dCanopyNetFlux_dGroundTemp)%dat(1,:),& ! intent(out): [dp] derivative in net canopy flux w.r.t. ground temperature (W m-2 K-1)
+    dGroundNetFlux_dCanairTemp => deriv_data%var(iLookDERIV%dGroundNetFlux_dCanairTemp)%dat(1,:),& ! intent(out): [dp] derivative in net ground flux w.r.t. canopy air temperature (W m-2 K-1)
+    dGroundNetFlux_dCanopyTemp => deriv_data%var(iLookDERIV%dGroundNetFlux_dCanopyTemp)%dat(1,:),& ! intent(out): [dp] derivative in net ground flux w.r.t. canopy temperature (W m-2 K-1)
+    dGroundNetFlux_dGroundTemp => deriv_data%var(iLookDERIV%dGroundNetFlux_dGroundTemp)%dat(1,:),& ! intent(out): [dp] derivative in net ground flux w.r.t. ground temperature (W m-2 K-1)
     ! output: liquid flux derivatives (canopy evap)
-    dCanopyEvaporation_dCanWat  => deriv_data%dCanopyEvaporation_dCanWat,  & ! intent(out): [dp] derivative in canopy evaporation w.r.t. canopy total water content (s-1)
-    dCanopyEvaporation_dTCanair => deriv_data%dCanopyEvaporation_dTCanair, & ! intent(out): [dp] derivative in canopy evaporation w.r.t. canopy air temperature (kg m-2 s-1 K-1)
-    dCanopyEvaporation_dTCanopy => deriv_data%dCanopyEvaporation_dTCanopy, & ! intent(out): [dp] derivative in canopy evaporation w.r.t. canopy temperature (kg m-2 s-1 K-1)
-    dCanopyEvaporation_dTGround => deriv_data%dCanopyEvaporation_dTGround, & ! intent(out): [dp] derivative in canopy evaporation w.r.t. ground temperature (kg m-2 s-1 K-1)
+    dCanopyEvaporation_dCanWat  => deriv_data%var(iLookDERIV%dCanopyEvaporation_dCanWat)%dat(1,:),  & ! intent(out): [dp] derivative in canopy evaporation w.r.t. canopy total water content (s-1)
+    dCanopyEvaporation_dTCanair => deriv_data%var(iLookDERIV%dCanopyEvaporation_dTCanair)%dat(1,:), & ! intent(out): [dp] derivative in canopy evaporation w.r.t. canopy air temperature (kg m-2 s-1 K-1)
+    dCanopyEvaporation_dTCanopy => deriv_data%var(iLookDERIV%dCanopyEvaporation_dTCanopy)%dat(1,:), & ! intent(out): [dp] derivative in canopy evaporation w.r.t. canopy temperature (kg m-2 s-1 K-1)
+    dCanopyEvaporation_dTGround => deriv_data%var(iLookDERIV%dCanopyEvaporation_dTGround)%dat(1,:), & ! intent(out): [dp] derivative in canopy evaporation w.r.t. ground temperature (kg m-2 s-1 K-1)
     ! output: liquid flux derivatives (ground evap)
-    dGroundEvaporation_dCanWat  => deriv_data%dGroundEvaporation_dCanWat,  & ! intent(out): [dp] derivative in ground evaporation w.r.t. canopy total water content (s-1)
-    dGroundEvaporation_dTCanair => deriv_data%dGroundEvaporation_dTCanair, & ! intent(out): [dp] derivative in ground evaporation w.r.t. canopy air temperature (kg m-2 s-1 K-1)
-    dGroundEvaporation_dTCanopy => deriv_data%dGroundEvaporation_dTCanopy, & ! intent(out): [dp] derivative in ground evaporation w.r.t. canopy temperature (kg m-2 s-1 K-1)
-    dGroundEvaporation_dTGround => deriv_data%dGroundEvaporation_dTGround, & ! intent(out): [dp] derivative in ground evaporation w.r.t. ground temperature (kg m-2 s-1 K-1)
+    dGroundEvaporation_dCanWat  => deriv_data%var(iLookDERIV%dGroundEvaporation_dCanWat)%dat(1,:),  & ! intent(out): [dp] derivative in ground evaporation w.r.t. canopy total water content (s-1)
+    dGroundEvaporation_dTCanair => deriv_data%var(iLookDERIV%dGroundEvaporation_dTCanair)%dat(1,:), & ! intent(out): [dp] derivative in ground evaporation w.r.t. canopy air temperature (kg m-2 s-1 K-1)
+    dGroundEvaporation_dTCanopy => deriv_data%var(iLookDERIV%dGroundEvaporation_dTCanopy)%dat(1,:), & ! intent(out): [dp] derivative in ground evaporation w.r.t. canopy temperature (kg m-2 s-1 K-1)
+    dGroundEvaporation_dTGround => deriv_data%var(iLookDERIV%dGroundEvaporation_dTGround)%dat(1,:), & ! intent(out): [dp] derivative in ground evaporation w.r.t. ground temperature (kg m-2 s-1 K-1)
     ! output: transpiration derivatives
-    dCanopyTrans_dCanWat  => deriv_data%dCanopyTrans_dCanWat,          & ! intent(out): [dp] derivative in canopy transpiration w.r.t. canopy total water content (s-1)
-    dCanopyTrans_dTCanair => deriv_data%dCanopyTrans_dTCanair,         & ! intent(out): [dp] derivative in canopy transpiration w.r.t. canopy air temperature (kg m-2 s-1 K-1)
-    dCanopyTrans_dTCanopy => deriv_data%dCanopyTrans_dTCanopy,         & ! intent(out): [dp] derivative in canopy transpiration w.r.t. canopy temperature (kg m-2 s-1 K-1)
-    dCanopyTrans_dTGround => deriv_data%dCanopyTrans_dTGround,         & ! intent(out): [dp] derivative in canopy transpiration w.r.t. ground temperature (kg m-2 s-1 K-1)
+    dCanopyTrans_dCanWat  => deriv_data%var(iLookDERIV%dCanopyTrans_dCanWat)%dat(1,:),          & ! intent(out): [dp] derivative in canopy transpiration w.r.t. canopy total water content (s-1)
+    dCanopyTrans_dTCanair => deriv_data%var(iLookDERIV%dCanopyTrans_dTCanair)%dat(1,:),         & ! intent(out): [dp] derivative in canopy transpiration w.r.t. canopy air temperature (kg m-2 s-1 K-1)
+    dCanopyTrans_dTCanopy => deriv_data%var(iLookDERIV%dCanopyTrans_dTCanopy)%dat(1,:),         & ! intent(out): [dp] derivative in canopy transpiration w.r.t. canopy temperature (kg m-2 s-1 K-1)
+    dCanopyTrans_dTGround => deriv_data%var(iLookDERIV%dCanopyTrans_dTGround)%dat(1,:),         & ! intent(out): [dp] derivative in canopy transpiration w.r.t. ground temperature (kg m-2 s-1 K-1)
     ! output: cross derivative terms
-    dCanopyNetFlux_dCanWat => deriv_data%dCanopyNetFlux_dCanWat,       & ! intent(out): [dp] derivative in net canopy fluxes w.r.t. canopy total water content (J kg-1 s-1)
-    dGroundNetFlux_dCanWat => deriv_data%dGroundNetFlux_dCanWat,        & ! intent(out): [dp] derivative in net ground fluxes w.r.t. canopy total water content (J kg-1 s-1)
-    iLayerThermalC => diag_data%iLayerThermalC, &
-    mLayerDepth => prog_data%mLayerDepth, &
-    scalarIntercellularCO2Sunlit    => diag_data%scalarIntercellularCO2Sunlit,   & ! intent(out): [dp] carbon dioxide partial pressure of leaf interior (sunlit leaves) (Pa)
-    scalarIntercellularCO2Shaded    => diag_data%scalarIntercellularCO2Shaded,   & ! intent(out): [dp] carbon dioxide partial pressure of leaf interior (shaded leaves) (Pa)
+    dCanopyNetFlux_dCanWat => deriv_data%var(iLookDERIV%dCanopyNetFlux_dCanWat)%dat(1,:),       & ! intent(out): [dp] derivative in net canopy fluxes w.r.t. canopy total water content (J kg-1 s-1)
+    dGroundNetFlux_dCanWat => deriv_data%var(iLookDERIV%dGroundNetFlux_dCanWat)%dat(1,:),        & ! intent(out): [dp] derivative in net ground fluxes w.r.t. canopy total water content (J kg-1 s-1)
+    iLayerThermalC => diag_data%var(iLookDIAG%iLayerThermalC)%dat, &
+    mLayerDepth => prog_data%var(iLookPROG%mLayerDepth)%dat, &
+    scalarIntercellularCO2Sunlit    => diag_data%var(iLookDIAG%scalarIntercellularCO2Sunlit)%dat(1,:),   & ! intent(out): [dp] carbon dioxide partial pressure of leaf interior (sunlit leaves) (Pa)
+    scalarIntercellularCO2Shaded    => diag_data%var(iLookDIAG%scalarIntercellularCO2Shaded)%dat(1,:),   & ! intent(out): [dp] carbon dioxide partial pressure of leaf interior (shaded leaves) (Pa)
 !  minStomatalResistance           => mpar_data%var(iLookPARAM%minStomatalResistance)%dat(1),         & ! intent(in): [dp] mimimum stomatal resistance (s m-1)
- vcmax25_canopyTop               => mpar_data%vcmax25_canopyTop_,             & ! intent(in): [dp] potential carboxylation rate at 25 degrees C at the canopy top (umol co2 m-2 s-1)
-  Kc25                            => mpar_data%Kc25_,                          & ! intent(in): [dp] Michaelis-Menten constant for CO2 at 25 degrees C (umol mol-1)
- Ko25                            => mpar_data%Ko25_,                          & ! intent(in): [dp] Michaelis-Menten constant for O2 at 25 degrees C (mol mol-1)
- Kc_qFac                         => mpar_data%Kc_qFac_,                       & ! intent(in): [dp] factor in the q10 function defining temperature controls on Kc (-)
- Ko_qFac                         => mpar_data%Ko_qFac_,                       & ! intent(in): [dp] factor in the q10 function defining temperature controls on Ko (-)
- kc_Ha                           => mpar_data%kc_Ha_,                         & ! intent(in): [dp] activation energy for the Michaelis-Menten constant for CO2 (J mol-1)
- ko_Ha                           => mpar_data%ko_Ha_,                         & ! intent(in): [dp] activation energy for the Michaelis-Menten constant for O2 (J mol-1)
- vcmax_qFac                      => mpar_data%vcmax_qFac_,                    & ! intent(in): [dp] factor in the q10 function defining temperature controls on vcmax (-)
- vcmax_Ha                        => mpar_data%vcmax_Ha_,                      & ! intent(in): [dp] activation energy in the vcmax function (J mol-1)
- vcmax_Hd                        => mpar_data%vcmax_Hd_,                      & ! intent(in): [dp] deactivation energy in the vcmax function (J mol-1)
- vcmax_Sv                        => mpar_data%vcmax_Sv_,                      & ! intent(in): [dp] entropy term in the vcmax function (J mol-1 K-1)
- vcmax_Kn                        => mpar_data%vcmax_Kn_,                      & ! intent(in): [dp] foliage nitrogen decay coefficient (-)
- jmax25_scale                    => mpar_data%jmax25_scale_,                  & ! intent(in): [dp] scaling factor to relate jmax25 to vcmax25 (-)
- jmax_Ha                         => mpar_data%jmax_Ha_,                       & ! intent(in): [dp] activation energy in the jmax function (J mol-1)
- jmax_Hd                         => mpar_data%jmax_Hd_,                       & ! intent(in): [dp] deactivation energy in the jmax function (J mol-1)
- jmax_Sv                         => mpar_data%jmax_Sv_,                       & ! intent(in): [dp] entropy term in the jmax function (J mol-1 K-1)
- fractionJ                       => mpar_data%fractionJ_,                     & ! intent(in): [dp] fraction of light lost by other than the chloroplast lamellae (-)
- quantamYield                    => mpar_data%quantamYield_,                  & ! intent(in): [dp] quantam yield (mol e mol-1 q)
- vpScaleFactor                   => mpar_data%vpScaleFactor_,                 & ! intent(in): [dp] vapor pressure scaling factor in stomatal conductance function (Pa)
- cond2photo_slope                => mpar_data%cond2photo_slope_,              & ! intent(in): [dp] slope of conductance-photosynthesis relationship (-)
- minStomatalConductance          => mpar_data%minStomatalConductance_,        & ! intent(in): [dp] mimimum stomatal conductance (umol H2O m-2 s-1)
+ vcmax25_canopyTop               => mpar_data%var(iLookPARAM%vcmax25_canopyTop)%dat(1,:),             & ! intent(in): [dp] potential carboxylation rate at 25 degrees C at the canopy top (umol co2 m-2 s-1)
+  Kc25                            => mpar_data%var(iLookPARAM%Kc25)%dat(1,:),                          & ! intent(in): [dp] Michaelis-Menten constant for CO2 at 25 degrees C (umol mol-1)
+ Ko25                            => mpar_data%var(iLookPARAM%Ko25)%dat(1,:),                          & ! intent(in): [dp] Michaelis-Menten constant for O2 at 25 degrees C (mol mol-1)
+ Kc_qFac                         => mpar_data%var(iLookPARAM%Kc_qFac)%dat(1,:),                       & ! intent(in): [dp] factor in the q10 function defining temperature controls on Kc (-)
+ Ko_qFac                         => mpar_data%var(iLookPARAM%Ko_qFac)%dat(1,:),                       & ! intent(in): [dp] factor in the q10 function defining temperature controls on Ko (-)
+ kc_Ha                           => mpar_data%var(iLookPARAM%kc_Ha)%dat(1,:),                         & ! intent(in): [dp] activation energy for the Michaelis-Menten constant for CO2 (J mol-1)
+ ko_Ha                           => mpar_data%var(iLookPARAM%ko_Ha)%dat(1,:),                         & ! intent(in): [dp] activation energy for the Michaelis-Menten constant for O2 (J mol-1)
+ vcmax_qFac                      => mpar_data%var(iLookPARAM%vcmax_qFac)%dat(1,:),                    & ! intent(in): [dp] factor in the q10 function defining temperature controls on vcmax (-)
+ vcmax_Ha                        => mpar_data%var(iLookPARAM%vcmax_Ha)%dat(1,:),                      & ! intent(in): [dp] activation energy in the vcmax function (J mol-1)
+ vcmax_Hd                        => mpar_data%var(iLookPARAM%vcmax_Hd)%dat(1,:),                      & ! intent(in): [dp] deactivation energy in the vcmax function (J mol-1)
+ vcmax_Sv                        => mpar_data%var(iLookPARAM%vcmax_Sv)%dat(1,:),                      & ! intent(in): [dp] entropy term in the vcmax function (J mol-1 K-1)
+ vcmax_Kn                        => mpar_data%var(iLookPARAM%vcmax_Kn)%dat(1,:),                      & ! intent(in): [dp] foliage nitrogen decay coefficient (-)
+ jmax25_scale                    => mpar_data%var(iLookPARAM%jmax25_scale)%dat(1,:),                  & ! intent(in): [dp] scaling factor to relate jmax25 to vcmax25 (-)
+ jmax_Ha                         => mpar_data%var(iLookPARAM%jmax_Ha)%dat(1,:),                       & ! intent(in): [dp] activation energy in the jmax function (J mol-1)
+ jmax_Hd                         => mpar_data%var(iLookPARAM%jmax_Hd)%dat(1,:),                       & ! intent(in): [dp] deactivation energy in the jmax function (J mol-1)
+ jmax_Sv                         => mpar_data%var(iLookPARAM%jmax_Sv)%dat(1,:),                       & ! intent(in): [dp] entropy term in the jmax function (J mol-1 K-1)
+ fractionJ                       => mpar_data%var(iLookPARAM%fractionJ)%dat(1,:),                     & ! intent(in): [dp] fraction of light lost by other than the chloroplast lamellae (-)
+ quantamYield                    => mpar_data%var(iLookPARAM%quantamYield)%dat(1,:),                  & ! intent(in): [dp] quantam yield (mol e mol-1 q)
+ vpScaleFactor                   => mpar_data%var(iLookPARAM%vpScaleFactor)%dat(1,:),                 & ! intent(in): [dp] vapor pressure scaling factor in stomatal conductance function (Pa)
+ cond2photo_slope                => mpar_data%var(iLookPARAM%cond2photo_slope)%dat(1,:),              & ! intent(in): [dp] slope of conductance-photosynthesis relationship (-)
+ minStomatalConductance          => mpar_data%var(iLookPARAM%minStomatalConductance)%dat(1,:),        & ! intent(in): [dp] mimimum stomatal conductance (umol H2O m-2 s-1)
  bp_noahmp => veg_param % bp, &
  mp_noahmp => veg_param % mp, &
  c3psn_noahmp => veg_param % c3psn, &
@@ -542,7 +542,7 @@ subroutine vegNrgFlux(&
     ! initialize error control
     err=0; message="vegNrgFlux/"
 
-    call vegNrgFlux_kernel<<<blocks,threads>>>(maxSnowLayers,flux_data%numFluxData,MVT,nGRU,ixCasNrg,ixVegNrg,ixTopNrg,firstSubStep,firstFluxCall,computeVegFlux,checkLWBalance,&
+    call vegNrgFlux_kernel<<<blocks,threads>>>(maxSnowLayers,MVT,maxval(nSoil),flux_data%numData,nGRU,ixCasNrg,ixVegNrg,ixTopNrg,firstSubStep,firstFluxCall,computeVegFlux,checkLWBalance,&
   upperBoundTemp,scalarCanairTempTrial,scalarCanopyTempTrial,mLayerTempTrial,scalarCanopyIceTrial,scalarCanopyLiqTrial,&
   dCanLiq_dTcanopy,&
   ix_bcUpprTdyn,ix_veg_traits,ix_canopyEmis,ix_windPrfile,ix_astability,ix_soilStress,ix_groundwatr,ix_stomResist,ix_spatial_gw,&
@@ -568,7 +568,7 @@ scalarVP_CanopyAir,scalarCanopyStabilityCorrection,scalarGroundStabilityCorrecti
 scalarCanopyTranspiration,scalarCanopyEvaporation,scalarGroundEvaporation,&
 scalarTotalET,scalarNetRadiation,&
 returnCanopyTranspiration,returnCanopyEvaporation,returnGroundEvaporation,&
-flux_data%data, &
+flux_data%dat, &
 canairNetFlux,canopyNetFlux,groundNetFlux,&
 dCanairNetFlux_dCanairTemp,dCanairNetFlux_dCanopyTemp,dCanairNetFlux_dGroundTemp,dCanopyNetFlux_dCanairTemp,dCanopyNetFlux_dCanopyTemp,dCanopyNetFlux_dGroundTemp,dGroundNetFlux_dCanairTemp,dGroundNetFlux_dCanopyTemp,dGroundNetFlux_dGroundTemp,&
 dCanopyEvaporation_dCanWat,dCanopyEvaporation_dTCanair,dCanopyEvaporation_dTCanopy,dCanopyEvaporation_dTGround,&
@@ -585,14 +585,14 @@ bp_noahmp,mp_noahmp,c3psn_noahmp,avcmx_noahmp,vcmx25_noahmp,ako_noahmp,ko25_noah
 
 end subroutine vegNrgFlux
 
-attributes(global) subroutine vegNrgFlux_kernel(maxSnowLayers,numFluxData,MVT,&
+attributes(global) subroutine vegNrgFlux_kernel(maxSnowLayers,MVT,maxSoil,numFluxData,&
 nGRU,ixCasNrg,ixVegNrg,ixTopNrg,&
 firstSubStep,firstFluxCall,computeVegFlux,checkLWBalance,&
   upperBoundTemp,canairTempTrial,canopyTempTrial,groundTempTrial,canopyIceTrial,canopyLiqTrial,&
   dCanLiq_dTcanopy,&
   ix_bcUpprTdyn,ix_veg_traits,ix_canopyEmis,ix_windPrfile,ix_astability,ix_soilStress,ix_groundwatr,ix_stomResist,ix_spatial_gw,&
   ix_bbTempFunc,ix_bbHumdFunc,ix_bbElecFunc,ix_bbCO2point,ix_bbNumerics,ix_bbAssimFnc,ix_bbCanIntg8, &
-  nSnow,nSoil,nLayers,&
+  nSnow,nSoil_,nLayers,&
   vegTypeIndex,soilTypeIndex,&
   heightCanopyTop,heightCanopyBottom,canopyWettingFactor,canopyWettingExp,scalarCanopyIceMax,scalarCanopyLiqMax,&
 scalarLAI,scalarSAI,scalarExposedLAI,scalarExposedSAI,scalarGrowingSeasonIndex,scalarFoliageNitrogenFactor,&
@@ -624,7 +624,7 @@ scalarIntercellularCO2Sunlit,scalarIntercellularCO2Shaded,iLayerThermalC,mLayerD
 vcmax25_canopyTop,Kc25,Ko25,Kc_qFac,Ko_qFac,kc_Ha,ko_Ha,vcmax_qFac,vcmax_Ha,vcmax_Hd,vcmax_Sv,vcmax_Kn,jmax25_scale,jmax_Ha,jmax_Hd,jmax_Sv,fractionJ,quantamYield,vpScaleFactor,cond2photo_slope,minStomatalConductance,&
 bp_noahmp,mp_noahmp,c3psn_noahmp,avcmx_noahmp,vcmx25_noahmp,ako_noahmp,ko25_noahmp,akc_noahmp,kc25_noahmp,qe25_noahmp,folnmx_noahmp,&
                               rsmin_noahmp,hs_noahmp,topt_noahmp,rsmax_noahmp,rgl_noahmp,minExpLogHgtFac)
-                              integer(i4b),intent(in),value :: maxSnowLayers,numFluxData,MVT
+  integer(i4b),intent(in),value :: maxSnowLayers,MVT,maxSoil,numFluxData
   integer(i4b),value :: nGRU
   integer(i4b) :: ixCasNrg(nGRU), ixVegNrg(nGRU), ixTopNrg(nGRU)
     ! input: model control
@@ -636,7 +636,7 @@ bp_noahmp,mp_noahmp,c3psn_noahmp,avcmx_noahmp,vcmx25_noahmp,ako_noahmp,ko25_noah
     real(rkind),intent(inout) :: upperBoundTemp(nGRU)                   ! intent(in): [dp] temperature of the upper boundary (K) --> NOTE: use air temperature
     real(rkind),intent(inout) :: canairTempTrial(nGRU)                  ! intent(in): [dp] trial value of canopy air space temperature (K)
     real(rkind),intent(inout) :: canopyTempTrial(nGRU)                  ! intent(in): [dp] trial value of canopy temperature (K)
-    real(rkind),intent(inout) :: groundTempTrial(nSoil+maxSnowLayers+1,nGRU)                  ! intent(in): [dp] trial value of ground temperature (K)
+    real(rkind),intent(inout) :: groundTempTrial(maxSoil+maxSnowLayers+1,nGRU)                  ! intent(in): [dp] trial value of ground temperature (K)
     real(rkind),intent(inout) :: canopyIceTrial(nGRU)                   ! intent(in): [dp] trial value of mass of ice on the vegetation canopy (kg m-2)
     real(rkind),intent(inout) :: canopyLiqTrial(nGRU)                   ! intent(in): [dp] trial value of mass of liquid water on the vegetation canopy (kg m-2)
     ! input: model derivatives
@@ -654,7 +654,7 @@ bp_noahmp,mp_noahmp,c3psn_noahmp,avcmx_noahmp,vcmx25_noahmp,ako_noahmp,ko25_noah
     integer(i4b),intent(in) :: ix_bbTempFunc,ix_bbHumdFunc,ix_bbElecFunc,ix_bbCO2point,ix_bbNumerics,ix_bbAssimFnc,ix_bbCanIntg8
     ! input: layer geometry
     integer(i4b),intent(in) :: nSnow(nGRU) ! intent(in): [i4b] number of snow layers
-    integer(i4b),intent(in),value :: nSoil ! intent(in): [i4b] number of soil layers
+    integer(i4b),intent(in) :: nSoil_(nGRU) ! intent(in): [i4b] number of soil layers
     integer(i4b),intent(in) :: nLayers(nGRU) ! intent(in): [i4b] total number of layers
     ! input: physical attributes
     integer(i4b),intent(in) :: vegTypeIndex(nGRU)                     ! intent(in): [i4b] vegetation type index
@@ -686,8 +686,8 @@ bp_noahmp,mp_noahmp,c3psn_noahmp,avcmx_noahmp,vcmx25_noahmp,ako_noahmp,ko25_noah
     real(rkind),intent(in) :: leafExchangeCoeff(nGRU)                ! intent(in): [dp] turbulent exchange coeff between canopy surface and canopy air ( m s-(1/2) )
     real(rkind),intent(in) :: leafDimension(nGRU)                    ! intent(in): [dp] characteristic leaf dimension (m)
     ! input: soil stress parameters
-    real(rkind),intent(in) :: theta_sat(nSoil,nGRU)                        ! intent(in): [dp] soil porosity (-)
-    real(rkind),intent(in) :: theta_res(nSoil,nGRU)                        ! intent(in): [dp] residual volumetric liquid water content (-)
+    real(rkind),intent(in) :: theta_sat(maxSoil,nGRU)                        ! intent(in): [dp] soil porosity (-)
+    real(rkind),intent(in) :: theta_res(maxSoil,nGRU)                        ! intent(in): [dp] residual volumetric liquid water content (-)
     real(rkind),intent(in) :: plantWiltPsi(nGRU)                     ! intent(in): [dp] matric head at wilting point (m)
     real(rkind),intent(in) :: soilStressParam(nGRU)                  ! intent(in): [dp] parameter in the exponential soil stress function (-)
     real(rkind),intent(in) :: critSoilWilting(nGRU)                  ! intent(in): [dp] critical vol. liq. water content when plants are wilting (-)
@@ -713,8 +713,8 @@ bp_noahmp,mp_noahmp,c3psn_noahmp,avcmx_noahmp,vcmx25_noahmp,ako_noahmp,ko25_noah
     real(rkind),intent(in) :: scalarSWE(nGRU)                        ! intent(in): [dp]    snow water equivalent on the ground (kg m-2)
     real(rkind),intent(in) :: scalarSnowDepth(nGRU)                  ! intent(in): [dp]    snow depth on the ground surface (m)
     real(rkind),intent(in) :: scalarGroundSnowFraction(nGRU)         ! intent(in): [dp] fraction of ground covered with snow (-)
-    real(rkind),intent(in) :: mLayerVolFracLiq(maxSnowLayers+nSoil+1,nGRU)                 ! intent(in): [dp(:)] volumetric fraction of liquid water in each layer (-)
-    real(rkind),intent(in) :: mLayerMatricHead(nSoil,nGRU)                 ! intent(in): [dp(:)] matric head in each soil layer (m)
+    real(rkind),intent(in) :: mLayerVolFracLiq(maxSoil+maxSnowLayers+1,nGRU)                 ! intent(in): [dp(:)] volumetric fraction of liquid water in each layer (-)
+    real(rkind),intent(in) :: mLayerMatricHead(maxSoil,nGRU)                 ! intent(in): [dp(:)] matric head in each soil layer (m)
     real(rkind),intent(in) :: localAquiferStorage(nGRU)              ! intent(in): [dp]    aquifer storage for the local column (m)
     real(rkind),intent(in) :: basinAquiferStorage(nGRU)              ! intent(in): [dp]    aquifer storage for the single basin (m)
     ! input: shortwave radiation fluxes
@@ -755,10 +755,10 @@ bp_noahmp,mp_noahmp,c3psn_noahmp,avcmx_noahmp,vcmx25_noahmp,ako_noahmp,ko25_noah
     integer(i4b),intent(in),value :: scalarGroundResistance           ! intent(out): [dp] below canopy aerodynamic resistance (s m-1)
     integer(i4b),intent(in),value :: scalarCanopyResistance           ! intent(out): [dp] above canopy aerodynamic resistance (s m-1)
     ! input/output: soil resistance -- intent(in) and intent(inout) because only called at the first flux call
-    real(rkind),intent(inout) :: mLayerRootDensity(nSoil,nGRU)                ! intent(in):    [dp] root density in each layer (-)
+    real(rkind),intent(inout) :: mLayerRootDensity(maxSoil,nGRU)                ! intent(in):    [dp] root density in each layer (-)
     real(rkind),intent(inout) :: scalarAquiferRootFrac(nGRU)            ! intent(in):    [dp] fraction of roots below the lowest soil layer (-)
     real(rkind),intent(inout) :: scalarTranspireLim(nGRU)               ! intent(inout): [dp] weighted average of the transpiration limiting factor (-)
-    real(rkind),intent(inout) :: mLayerTranspireLim(nSoil,nGRU)               ! intent(inout): [dp] transpiration limiting factor in each layer (-)
+    real(rkind),intent(inout) :: mLayerTranspireLim(maxSoil,nGRU)               ! intent(inout): [dp] transpiration limiting factor in each layer (-)
     real(rkind),intent(inout) :: scalarTranspireLimAqfr(nGRU)           ! intent(inout): [dp] transpiration limiting factor for the aquifer (-)
     real(rkind),intent(inout) :: scalarSoilRelHumidity(nGRU)            ! intent(inout): [dp] relative humidity in the soil pores [0-1]
     integer(i4b),intent(in),value :: scalarSoilResistance             ! intent(inout): [dp] resistance from the soil (s m-1)
@@ -834,8 +834,8 @@ bp_noahmp,mp_noahmp,c3psn_noahmp,avcmx_noahmp,vcmx25_noahmp,ako_noahmp,ko25_noah
     real(rkind),intent(inout) :: dCanopyNetFlux_dCanWat(nGRU)  ! intent(out): [dp] derivative in net canopy fluxes w.r.t. canopy total water content (J kg-1 s-1)
     real(rkind),intent(inout) :: dGroundNetFlux_dCanWat(nGRU)  ! intent(out): [dp] derivative in net ground fluxes w.r.t. canopy total water content (J kg-1 s-1)
     real(rkind),intent(inout) :: scalarIntercellularCO2Sunlit(nGRU),scalarIntercellularCO2Shaded(nGRU)
-    real(rkind),intent(inout) :: iLayerThermalC(0:nSoil+maxSnowLayers+1,nGRU)
-    real(rkind),intent(in) :: mLayerDepth(nSoil+maxSnowLayers+1,nGRU)
+    real(rkind),intent(inout) :: iLayerThermalC(0:maxSoil+maxSnowLayers+1,nGRU)
+    real(rkind),intent(in) :: mLayerDepth(maxSoil+maxSnowLayers+1,nGRU)
     real(rkind),intent(in) :: vcmax25_canopyTop(nGRU),Kc25(nGRU),Ko25(nGRU),Kc_qFac(nGRU),Ko_qFac(nGRU),kc_Ha(nGRU),ko_Ha(nGRU),vcmax_qFac(nGRU),vcmax_Ha(nGRU),vcmax_Hd(nGRU),vcmax_Sv(nGRU),vcmax_Kn(nGRU),jmax25_scale(nGRU),jmax_Ha(nGRU),jmax_Hd(nGRU),jmax_Sv(nGRU),fractionJ(nGRU),quantamYield(nGRU),vpScaleFactor(nGRU),cond2photo_slope(nGRU),minStomatalConductance(nGRU)
  real(rkind),intent(inout) :: bp_noahmp(MVT),mp_noahmp(MVT),c3psn_noahmp(MVT),AVCMX_noahmp(MVT),vcmx25_noahmp(MVT),ako_noahmp(MVT),ko25_noahmp(MVT)
  real(rkind),intent(inout) :: akc_noahmp(MVT),kc25_noahmp(MVT),qe25_noahmp(MVT),folnmx_noahmp(MVT)
@@ -852,7 +852,7 @@ real(rkind),intent(in),value :: minExpLogHgtFac
   dCanLiq_dTcanopy,&
   ix_bcUpprTdyn,ix_veg_traits,ix_canopyEmis,ix_windPrfile,ix_astability,ix_soilStress,ix_groundwatr,ix_stomResist,ix_spatial_gw,&
   ix_bbTempFunc,ix_bbHumdFunc,ix_bbElecFunc,ix_bbCO2point,ix_bbNumerics,ix_bbAssimFnc,ix_bbCanIntg8, &
-  nSnow,nSoil,nLayers,&
+  nSnow,nSoil_(iGRU),nLayers,&
   vegTypeIndex,soilTypeIndex,&
   heightCanopyTop,heightCanopyBottom,canopyWettingFactor,canopyWettingExp,scalarCanopyIceMax,scalarCanopyLiqMax,&
 scalarLAI,scalarSAI,scalarExposedLAI,scalarExposedSAI,scalarGrowingSeasonIndex,scalarFoliageNitrogenFactor,&

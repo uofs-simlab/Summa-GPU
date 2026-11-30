@@ -21,7 +21,7 @@
 module volicePack_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! derived types to define the data structures
 USE data_types,only:&

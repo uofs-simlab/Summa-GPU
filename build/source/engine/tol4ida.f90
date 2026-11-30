@@ -2,7 +2,7 @@ module tol4ida_module
 
 !======= Inclusions ===========
 use, intrinsic :: iso_c_binding
-use nrtype
+use nr_type
 use type4ida
 
 ! missing values
@@ -62,7 +62,7 @@ integer(c_int) function computWeight4ida(sunvec_y, sunvec_ewt, user_data) &
   use, intrinsic :: iso_c_binding
   use fsundials_core_mod
   use fnvector_cuda_mod
-  use nrtype
+  use nr_type
   use type4ida
   use cudafor
 
@@ -98,7 +98,7 @@ integer(c_int) function computWeight4ida(sunvec_y, sunvec_ewt, user_data) &
   ! print*, shape(stateVec)
 
   associate(rtol => tol_data%rtol, atol => tol_data%atol,nState => tol_data%nState,nGRU => tol_data%nGRU, &
-    nState_i => tol_data%indx_data_p%nState)
+    nState_i => tol_data%indx_data_p%var(iLookINDEX%nState)%dat(1,:))
   !$cuf kernel do(2) <<<*,*>>>
   do iGRU=1,nGRU
     do iState = 1,nState
@@ -146,10 +146,10 @@ subroutine popTol4ida(&
   ! input: data structures
   integer(i4b) :: nGRU
   integer(i4b),intent(in)         :: nState                 ! number of desired state variables
-  type(prog_data_device),intent(in)    :: prog_data              ! prognostic variables for a local HRU
-  type(diag_data_device),intent(in)    :: diag_data              ! diagnostic variables for a local HRU
-  type(indx_data_device),intent(in)    :: indx_data              ! indices defining model states and layers
-  type(mpar_data_device),intent(in)    :: mpar_data              ! model parameters
+  type(var_dlength_device),intent(in)    :: prog_data              ! prognostic variables for a local HRU
+  type(var_dlength_device),intent(in)    :: diag_data              ! diagnostic variables for a local HRU
+  type(var_ilength_device),intent(in)    :: indx_data              ! indices defining model states and layers
+  type(var_dlength_device),intent(in)    :: mpar_data              ! model parameters
   ! output
   real(rkind),intent(out),device         :: absTol(:,:)            ! model state vector (mixed units)
   real(rkind),intent(out),device         :: relTol(:,:)            ! model state vector (mixed units)
@@ -184,35 +184,49 @@ subroutine popTol4ida(&
   ! --------------------------------------------------------------------------------------------------------------------------------
   ! make association with variables in the data structures
   fixedLength: associate(&
-    scalarCanairTemp    => prog_data%scalarCanairTemp       ,& ! intent(in) : [dp]     temperature of the canopy air space (K)
-    scalarCanopyTemp    => prog_data%scalarCanopyTemp       ,& ! intent(in) : [dp]     temperature of the vegetation canopy (K)
-    scalarCanopyWat     => prog_data%scalarCanopyWat        ,& ! intent(in) : [dp]     mass of total water on the vegetation canopy (kg m-2)
-    scalarCanopyLiq     => prog_data%scalarCanopyLiq        ,& ! intent(in) : [dp]     mass of liquid water on the vegetation canopy (kg m-2)
+    absTolTempCas => mpar_data%var(iLookPARAM%absTolTempCas)%dat(1,:),&
+    relTolTempCas => mpar_data%var(iLookPARAM%relTolTempCas)%dat(1,:),&
+    absTolTempVeg => mpar_data%var(iLookPARAM%absTolTempVeg)%dat(1,:),&
+    relTolTempVeg => mpar_data%var(iLookPARAM%relTolTempVeg)%dat(1,:),&
+    absTolWatVeg => mpar_data%var(iLookPARAM%absTolWatVeg)%dat(1,:),&
+    relTolWatVeg => mpar_data%var(iLookPARAM%relTolWatVeg)%dat(1,:),&
+    absTolTempSoilSnow => mpar_data%var(iLookPARAM%absTolTempSoilSnow)%dat(1,:),&
+    relTolTempSoilSnow => mpar_data%var(iLookPARAM%relTolTempSoilSnow)%dat(1,:), &
+    absTolWatSnow => mpar_data%var(iLookPARAM%absTolWatSnow)%dat(1,:),&
+    relTolWatSnow => mpar_data%var(iLookPARAM%relTolWatSnow)%dat(1,:),&
+    absTolMatric => mpar_data%var(iLookPARAM%absTolMatric)%dat(1,:),&
+    relTolMatric => mpar_data%var(iLookPARAM%relTolMatric)%dat(1,:),&
+    absTolAquifr => mpar_data%var(iLookPARAM%absTolAquifr)%dat(1,:),&
+    relTolAquifr => mpar_data%var(iLookPARAM%relTolAquifr)%dat(1,:), &
+    scalarCanairTemp    => prog_data%var(iLookPROG%scalarCanairTemp)%dat(1,:)       ,& ! intent(in) : [dp]     temperature of the canopy air space (K)
+    scalarCanopyTemp    => prog_data%var(iLookPROG%scalarCanopyTemp)%dat(1,:)       ,& ! intent(in) : [dp]     temperature of the vegetation canopy (K)
+    scalarCanopyWat     => prog_data%var(iLookPROG%scalarCanopyWat)%dat(1,:)        ,& ! intent(in) : [dp]     mass of total water on the vegetation canopy (kg m-2)
+    scalarCanopyLiq     => prog_data%var(iLookPROG%scalarCanopyLiq)%dat(1,:)        ,& ! intent(in) : [dp]     mass of liquid water on the vegetation canopy (kg m-2)
     ! model state variable vectors for the snow-soil layers
-    mLayerTemp          => prog_data%mLayerTemp                ,& ! intent(in) : [dp(:)]  temperature of each snow/soil layer (K)
-    mLayerVolFracWat    => prog_data%mLayerVolFracWat          ,& ! intent(in) : [dp(:)]  volumetric fraction of total water (-)
-    mLayerVolFracLiq    => prog_data%mLayerVolFracLiq          ,& ! intent(in) : [dp(:)]  volumetric fraction of liquid water (-)
-    mLayerMatricHead    => prog_data%mLayerMatricHead          ,& ! intent(in) : [dp(:)]  matric head (m)
-    mLayerMatricHeadLiq => diag_data%mLayerMatricHeadLiq       ,& ! intent(in) : [dp(:)]  matric potential of liquid water (m)
+    mLayerTemp          => prog_data%var(iLookPROG%mLayerTemp)%dat                ,& ! intent(in) : [dp(:)]  temperature of each snow/soil layer (K)
+    mLayerVolFracWat    => prog_data%var(iLookPROG%mLayerVolFracWat)%dat          ,& ! intent(in) : [dp(:)]  volumetric fraction of total water (-)
+    mLayerVolFracLiq    => prog_data%var(iLookPROG%mLayerVolFracLiq)%dat          ,& ! intent(in) : [dp(:)]  volumetric fraction of liquid water (-)
+    mLayerMatricHead    => prog_data%var(iLookPROG%mLayerMatricHead)%dat          ,& ! intent(in) : [dp(:)]  matric head (m)
+    mLayerMatricHeadLiq => diag_data%var(iLookDIAG%mLayerMatricHeadLiq)%dat       ,& ! intent(in) : [dp(:)]  matric potential of liquid water (m)
     ! model state variables for the aquifer
-    scalarAquiferStorage=> prog_data%scalarAquiferStorage   ,& ! intent(in) : [dp]     storage of water in the aquifer (m)
+    scalarAquiferStorage=> prog_data%var(iLookPROG%scalarAquiferStorage)%dat(1,:)   ,& ! intent(in) : [dp]     storage of water in the aquifer (m)
     ! indices defining specific model states
-    ixCasNrg            => indx_data%ixCasNrg                 ,& ! intent(in) : [i4b(:)] [length=1] index of canopy air space energy state variable
-    ixVegNrg            => indx_data%ixVegNrg                 ,& ! intent(in) : [i4b(:)] [length=1] index of canopy energy state variable
-    ixVegHyd            => indx_data%ixVegHyd                 ,& ! intent(in) : [i4b(:)] [length=1] index of canopy hydrology state variable (mass)
-    ixAqWat             => indx_data%ixAqWat                  ,& ! intent(in) : [i4b(:)] [length=1] index of aquifer storage state variable
+    ixCasNrg            => indx_data%var(iLookINDEX%ixCasNrg)%dat(1,:)                 ,& ! intent(in) : [i4b(:)] [length=1] index of canopy air space energy state variable
+    ixVegNrg            => indx_data%var(iLookINDEX%ixVegNrg)%dat(1,:)                 ,& ! intent(in) : [i4b(:)] [length=1] index of canopy energy state variable
+    ixVegHyd            => indx_data%var(iLookINDEX%ixVegHyd)%dat(1,:)                 ,& ! intent(in) : [i4b(:)] [length=1] index of canopy hydrology state variable (mass)
+    ixAqWat             => indx_data%var(iLookINDEX%ixAqWat)%dat(1,:)                  ,& ! intent(in) : [i4b(:)] [length=1] index of aquifer storage state variable
     ! vector of energy and hydrology indices for the snow and soil domains
-    ixSnowSoilNrg       => indx_data%ixSnowSoilNrg         ,& ! intent(in) : [i4b(:)] index in the state subset for energy state variables in the snow+soil domain
-    ixSnowSoilHyd       => indx_data%ixSnowSoilHyd         ,& ! intent(in) : [i4b(:)] index in the state subset for hydrology state variables in the snow+soil domain
+    ixSnowSoilNrg       => indx_data%var(iLookINDEX%ixSnowSoilNrg)%dat         ,& ! intent(in) : [i4b(:)] index in the state subset for energy state variables in the snow+soil domain
+    ixSnowSoilHyd       => indx_data%var(iLookINDEX%ixSnowSoilHyd)%dat         ,& ! intent(in) : [i4b(:)] index in the state subset for hydrology state variables in the snow+soil domain
     ! nSnowSoilNrg        => indx_data%nSnowSoilNrg          ,& ! intent(in) : [i4b]    number of energy state variables in the snow+soil domain
     ! nSnowSoilHyd        => indx_data%nSnowSoilHyd          ,& ! intent(in) : [i4b]    number of hydrology state variables in the snow+soil domain
     ! type of model state variabless
-    ixStateType_subset  => indx_data%ixStateType       ,& ! intent(in) : [i4b(:)] [state subset] type of desired model state variables
-    ixHydType           => indx_data%ixHydType                ,& ! intent(in) : [i4b(:)] index of the type of hydrology states in snow+soil domain
+    ixStateType_subset  => indx_data%var(iLookINDEX%ixStateType)%dat       ,& ! intent(in) : [i4b(:)] [state subset] type of desired model state variables
+    ixHydType           => indx_data%var(iLookINDEX%ixHydType)%dat                ,& ! intent(in) : [i4b(:)] index of the type of hydrology states in snow+soil domain
     ! number of layers
-    nSnow               => indx_data%nSnow                 ,& ! intent(in) : [i4b]    number of snow layers
-    nSoil               => indx_data%nSoil                 ,& ! intent(in) : [i4b]    number of soil layers
-    nLayers             => indx_data%nLayers                & ! intent(in) : [i4b]    total number of layers
+    nSnow               => indx_data%var(iLookINDEX%nSnow)%dat(1,:)                 ,& ! intent(in) : [i4b]    number of snow layers
+    nSoil               => indx_data%var(iLookINDEX%nSoil)%dat(1,:)                 ,& ! intent(in) : [i4b]    number of soil layers
+    nLayers             => indx_data%var(iLookINDEX%nLayers)%dat(1,:)                & ! intent(in) : [i4b]    total number of layers
     )  ! end association with variables in the data structures
     ! --------------------------------------------------------------------------------------------------------------------------------
     ! initialize error control
@@ -240,9 +254,9 @@ subroutine popTol4ida(&
     ! initialize flags
     call popTol4ida_kernel<<<blocks,threads>>>(nGRU,ixCasNrg,ixVegNrg,ixVegHyd,ixAqWat,nLayers,&
   ixSnowSoilNrg,ixSnowSoilHyd,ixHydType,ixStateType_subset, &
-  mpar_data%absTolTempCas,mpar_data%relTolTempCas,mpar_data%absTolTempVeg,mpar_data%relTolTempVeg,&
-  mpar_data%absTolWatVeg,mpar_data%relTolWatVeg,mpar_data%absTolTempSoilSnow,mpar_data%relTolTempSoilSnow, &
-  mpar_data%absTolWatSnow,mpar_data%relTolWatSnow,mpar_data%absTolMatric,mpar_data%relTolMatric,mpar_data%absTolAquifr,mpar_data%relTolAquifr,&
+  absTolTempCas,relTolTempCas,absTolTempVeg,relTolTempVeg,&
+  absTolWatVeg,relTolWatVeg,absTolTempSoilSnow,relTolTempSoilSnow, &
+  absTolWatSnow,relTolWatSnow,absTolMatric,relTolMatric,absTolAquifr,relTolAquifr,&
   absTol,relTol)
 
   end associate fixedLength      ! end association to variables in the data structure where vector length does not change
@@ -257,9 +271,9 @@ attributes(global) subroutine popTol4ida_kernel(nGRU,ixCasNrg,ixVegNrg,ixVegHyd,
   integer(i4b),value :: nGRU
   integer(i4b),intent(in) :: ixCasNrg(:), ixVegNrg(:), ixVegHyd(:), ixAqWat(:), nLayers(:)
   integer(i4b),intent(in) :: ixSnowSoilNrg(:,:), ixSnowSoilHyd(:,:), ixHydType(:,:), ixStateType_subset(:,:)
-  real(rkind),intent(in) :: absTolTempCas,relTolTempCas,absTolTempVeg,relTolTempVeg
-  real(rkind),intent(in) :: absTolWatVeg,relTolWatVeg,absTolTempSoilSnow,relTolTempSoilSnow
-  real(rkind),intent(in) :: absTolWatSnow,relTolWatSnow,absTolMatric,relTolMatric,absTolAquifr,relTolAquifr
+  real(rkind),intent(in) :: absTolTempCas(:),relTolTempCas(:),absTolTempVeg(:),relTolTempVeg(:)
+  real(rkind),intent(in) :: absTolWatVeg(:),relTolWatVeg(:),absTolTempSoilSnow(:),relTolTempSoilSnow(:)
+  real(rkind),intent(in) :: absTolWatSnow(:),relTolWatSnow(:),absTolMatric(:),relTolMatric(:),absTolAquifr(:),relTolAquifr(:)
   real(rkind),intent(inout) :: absTol(:,:), relTol(:,:)
 
   integer(i4b) :: iGRU
@@ -269,9 +283,9 @@ attributes(global) subroutine popTol4ida_kernel(nGRU,ixCasNrg,ixVegNrg,ixVegHyd,
 
   call popTol4ida_device(ixCasNrg(iGRU),ixVegNrg(iGRU),ixVegHyd(iGRU),ixAqWat(iGRU),nLayers(iGRU),&
   ixSnowSoilNrg(:,iGRU),ixSnowSoilHyd(:,iGRU),ixHydType(:,iGRU),ixStateType_subset(:,iGRU), &
-  absTolTempCas,relTolTempCas,absTolTempVeg,relTolTempVeg,&
-  absTolWatVeg,relTolWatVeg,absTolTempSoilSnow,relTolTempSoilSnow, &
-  absTolWatSnow,relTolWatSnow,absTolMatric,relTolMatric,absTolAquifr,relTolAquifr,&
+  absTolTempCas(iGRU),relTolTempCas(iGRU),absTolTempVeg(iGRU),relTolTempVeg(iGRU),&
+  absTolWatVeg(iGRU),relTolWatVeg(iGRU),absTolTempSoilSnow(iGRU),relTolTempSoilSnow(iGRU), &
+  absTolWatSnow(iGRU),relTolWatSnow(iGRU),absTolMatric(iGRU),relTolMatric(iGRU),absTolAquifr(iGRU),relTolAquifr(iGRU),&
   absTol(:,iGRU),relTol(:,iGRU))
 
 end subroutine

@@ -21,7 +21,7 @@
 module run_oneHRU_module
 
 ! numerical recipes data types
-USE nrtype
+use nr_type
 
 ! data types
 USE data_types,only:&
@@ -114,6 +114,7 @@ contains
  USE coupled_em_module,only:coupled_em        ! module to run the coupled energy and mass model
  use initialize_device
  use device_data_types
+ use var_lookup,only:iLookFORCE,iLookFLUX
  implicit none
 
  ! ----- define dummy variables ------------------------------------------------------------------------------------------
@@ -125,17 +126,17 @@ contains
  logical(lgt),device      , intent(inout) :: computeVegFlux(:)      ! flag to indicate if we are computing fluxes over vegetation (false=no, true=yes)
  ! data structures (input)
  integer(i4b)      , intent(in)    :: timeVec(:)          ! int vector               -- model time data
- type(type_data_device)       , intent(in)    :: typeData            ! x%var(:)                 -- local classification of soil veg etc. for each HRU
- type(attr_data_device)       , intent(in)    :: attrData            ! x%var(:)                 -- local attributes for each HRU
+ type(var_i_device)       , intent(in)    :: typeData            ! x%var(:)                 -- local classification of soil veg etc. for each HRU
+ type(var_d_device)       , intent(in)    :: attrData            ! x%var(:)                 -- local attributes for each HRU
  type(zLookup_device)     , intent(in)    :: lookupData          ! x%z(:)%var(:)%lookup(:)  -- local lookup tables for each HRU
- type(bvar_data_device) , intent(in)    :: bvarData            ! x%var(:)%dat -- basin-average variables
+ type(var_dlength_device) , intent(in)    :: bvarData            ! x%var(:)%dat -- basin-average variables
  ! data structures (input-output)
- type(mpar_data_device) , intent(inout) :: mparData            ! x%var(:)%dat -- local (HRU) model parameters
- type(indx_data_device) , intent(inout) :: indxData            ! x%var(:)%dat -- model indices
- type(forc_data_device)       , intent(inout) :: forcData            ! x%var(:)     -- model forcing data
- type(prog_data_device) , intent(inout) :: progData            ! x%var(:)%dat -- model prognostic (state) variables
- type(diag_data_device) , intent(inout) :: diagData            ! x%var(:)%dat -- model diagnostic variables
- type(flux_data_device) , intent(inout) :: fluxData            ! x%var(:)%dat -- model fluxes
+ type(var_dlength_device) , intent(inout) :: mparData            ! x%var(:)%dat -- local (HRU) model parameters
+ type(var_ilength_device) , intent(inout) :: indxData            ! x%var(:)%dat -- model indices
+ type(var_d_device)       , intent(inout) :: forcData            ! x%var(:)     -- model forcing data
+ type(var_dlength_device) , intent(inout) :: progData            ! x%var(:)%dat -- model prognostic (state) variables
+ type(var_dlength_device) , intent(inout) :: diagData            ! x%var(:)%dat -- model diagnostic variables
+ type(var_dlength_index_device) , intent(inout) :: fluxData            ! x%var(:)%dat -- model fluxes
  ! error control
  integer(i4b)      , intent(out)   :: err                 ! error code
  character(*)      , intent(out)   :: message             ! error message
@@ -160,35 +161,71 @@ real(rkind),device,allocatable :: greenVegFrac_monthly_d(:)
 
  ! ----- hru initialization ---------------------------------------------------------------------------------------------
  ! initialize the number of flux calls
- diagData%numFluxCalls = 0._rkind
+ diagData%var(iLookDIAG%numFluxCalls)%dat = 0._rkind
 
  ! water pixel: do nothing
 !  if (typeData%var(iLookTYPE%vegTypeIndex) == isWater)then
   ! Set wall_clock time to zero so it does not get a random value
-   diagData%wallClockTime = 0._rkind
+   diagData%var(iLookDIAG%wallClockTime)%dat = 0._rkind
   !  return
 !  endif
 
 
  ! ----- run the model --------------------------------------------------------------------------------------------------
+   associate(&
+    scalarNewSnowDensity => diagData%var(iLookDIAG%scalarNewSnowDensity)%dat(1,:),&
+    scalarSnowfallTemp => diagData%var(iLookDIAG%scalarSnowfallTemp)%dat(1,:),&
+    scalarTwetbulb => diagData%var(iLookDIAG%scalarTwetbulb)%dat(1,:),&
+    scalarVPair => diagData%var(iLookDIAG%scalarVPair)%dat(1,:),&
+    scalarFractionDirect => diagData%var(iLookDIAG%scalarFractionDirect)%dat(1,:),&
+    scalarCosZenith => diagData%var(iLookDIAG%scalarCosZenith)%dat(1,:),&
+windspd_x => diagData%var(iLookDIAG%windspd_x)%dat(1,:),&
+windspd_y => diagData%var(iLookDIAG%windspd_y)%dat(1,:),&
+scalarAdjMeasHeight => diagData%var(iLookDIAG%scalarAdjMeasHeight)%dat(1,:),&
+scalarSnowDepth => progData%var(iLookPROG%scalarSnowDepth)%dat(1,:),&
+scalarCO2air => diagData%var(iLookDIAG%scalarCO2air)%dat(1,:),&
+scalarO2air => diagData%var(iLookDIAG%scalarO2air)%dat(1,:), &
+heightCanopyTop => mparData%var(iLookPARAM%heightCanopyTop)%dat(1,:), &
+heightCanopyBottom => mparData%var(iLookPARAM%heightCanopyBottom)%dat(1,:), &
+Frad_vis => mparData%var(iLookPARAM%Frad_vis)%dat(1,:), &
+minStomatalResistance => mparData%var(iLookPARAM%minStomatalResistance)%dat(1,:), &
+minwind => mparData%var(iLookPARAM%minwind)%dat(1,:), &
+Frad_direct => mparData%var(iLookPARAM%Frad_direct)%dat(1,:), &
+directScale => mparData%var(iLookPARAM%directScale)%dat(1,:), &
+newSnowDenMin => mparData%var(iLookPARAM%newSnowDenMin)%dat(1,:), &
+newSnowDenMult => mparData%var(iLookPARAM%newSnowDenMult)%dat(1,:), &
+newSnowDenScal => mparData%var(iLookPARAM%newSnowDenScal)%dat(1,:), &
+constSnowDen => mparData%var(iLookPARAM%constSnowDen)%dat(1,:), &
+newSnowDenAdd => mparData%var(iLookPARAM%newSnowDenAdd)%dat(1,:), &
+newSnowDenMultTemp => mparData%var(iLookPARAM%newSnowDenMultTemp)%dat(1,:), &
+newSnowDenMultWind => mparData%var(iLookPARAM%newSnowDenMultWind)%dat(1,:), &
+newSnowDenMultAnd => mparData%var(iLookPARAM%newSnowDenMultAnd)%dat(1,:), &
+newSnowDenBase => mparData%var(iLookPARAM%newSnowDenBase)%dat(1,:), &
+winterSAI => mparData%var(iLookPARAM%winterSAI)%dat(1,:), &
+summerLAI => mparData%var(iLookPARAM%summerLAI)%dat(1,:), &
+tempCritRain => mparData%var(iLookPARAM%tempCritRain)%dat(1,:), &
+tempRangeTimestep => mparData%var(iLookPARAM%tempRangeTimestep)%dat(1,:), &
+frozenPrecipMultip => mparData%var(iLookPARAM%frozenPrecipMultip)%dat(1,:), &
+snowfrz_scale => mparData%var(iLookPARAM%snowfrz_scale)%dat(1,:))
 call initialize_run_oneHRU<<<blocks,threads>>>(nGRU,urbanVegCategory,decisions%snowDenNew,decisions%LAI_method,&
-typeData%vegTypeIndex,typeData%soilTypeIndex,typeData%slopeTypeIndex,&
-fluxData%data,fluxData%ixScalarSnowfall,fluxData%ixScalarRainfall,fluxData%ixSpectralIncomingDirect_start,fluxData%ixSpectralIncomingDirect_end,fluxData%ixSpectralIncomingDiffuse_start,fluxData%ixSpectralIncomingDiffuse_end,&
-diagData%scalarNewSnowDensity,diagData%scalarSnowfallTemp,diagData%scalarTwetbulb,diagData%scalarVPair,diagData%scalarFractionDirect,diagData%scalarCosZenith,&
-diagData%windspd_x,diagData%windspd_y,diagData%scalarAdjMeasHeight,progData%scalarSnowDepth,diagData%scalarCO2air,diagData%scalarO2air,&
-mparData%newSnowDenMin_,mparData%newSnowDenMult_,mparData%newSnowDenScal_,mparData%newSnowDenAdd_,mparData%newSnowDenMultTemp_, &
-mparData%newSnowDenMultWind_,mparData%newSnowDenMultAnd_,mparData%newSnowDenBase_,mparData%constSnowDen_,mparData%snowfrz_scale_, &
-mparData%tempRangeTimestep_,mparData%tempCritRain_,mparData%frozenPrecipMultip_,mparData%minwind_,mparData%Frad_vis_,mparData%Frad_direct_,mparData%directScale_,&
-mparData%heightCanopyTop_,mparData%heightCanopyBottom_,&
-forcData%airtemp,forcData%windspd,forcData%pptrate,forcData%spechum,forcData%airpres,forcData%SWRadAtm,forcData%time_h,&
-attrData%longitude,attrData%latitude,attrData%tan_slope,attrData%aspect,attrData%mHeight,&
+typeData%var(iLookTYPE%vegTypeIndex)%dat,typeData%var(iLookTYPE%soilTypeIndex)%dat,typeData%var(iLookTYPE%slopeTypeIndex)%dat,&
+fluxData%dat,fluxData%var(iLookFLUX%ScalarSnowfall)%ixStart,fluxData%var(iLookFLUX%ScalarRainfall)%ixStart,fluxData%var(iLookFLUX%SpectralIncomingDirect)%ixStart,fluxData%var(iLookFLUX%SpectralIncomingDirect)%ixEnd,fluxData%var(iLookFLUX%SpectralIncomingDiffuse)%ixStart,fluxData%var(iLookFLUX%SpectralIncomingDiffuse)%ixEnd,&
+scalarNewSnowDensity,scalarSnowfallTemp,scalarTwetbulb,scalarVPair,scalarFractionDirect,scalarCosZenith,&
+windspd_x,windspd_y,scalarAdjMeasHeight,scalarSnowDepth,scalarCO2air,scalarO2air,&
+newSnowDenMin,newSnowDenMult,newSnowDenScal,newSnowDenAdd,newSnowDenMultTemp, &
+newSnowDenMultWind,newSnowDenMultAnd,newSnowDenBase,constSnowDen,snowfrz_scale, &
+tempRangeTimestep,tempCritRain,frozenPrecipMultip,minwind,Frad_vis,Frad_direct,directScale,&
+heightCanopyTop,heightCanopyBottom,&
+forcData%var(iLookFORCE%airtemp)%dat,forcData%var(iLookFORCE%windspd)%dat,forcData%var(iLookFORCE%pptrate)%dat,forcData%var(iLookFORCE%spechum)%dat,forcData%var(iLookFORCE%airpres)%dat,forcData%var(iLookFORCE%SWRadAtm)%dat,forcData%var(iLookFORCE%time)%dat,&
+attrData%var(iLookATTR%longitude)%dat,attrData%var(iLookATTR%latitude)%dat,attrData%var(iLookATTR%tan_slope)%dat,attrData%var(iLookATTR%aspect)%dat,attrData%var(iLookATTR%mHeight)%dat,&
 tmZoneOffsetFracDay,decisions%NC_TIME_ZONE,decisions%data_step,decisions%refJulDay,&
-veg_param%RSMIN_d,mparData%minStomatalResistance_,&
+veg_param%RSMIN_d,minStomatalResistance,&
 veg_param%HVT_,veg_param%HVB_,&
-veg_param%SAIM_,veg_param%LAIM_,mparData%winterSAI_,mparData%summerLAI_,greenVegFrac_monthly_d,&
+veg_param%SAIM_,veg_param%LAIM_,winterSAI,summerLAI,greenVegFrac_monthly_d,&
   veg_tables%RSTBL,veg_tables%RGLTBL,veg_tables%HSTBL, &
   veg_tables%TOPT_DATA,veg_tables%RSMAX_DATA, &
   veg_param%RGL_d,veg_param%HS_d,veg_param%RSMAX_d,veg_param%TOPT_d)
+  end associate
  ! run the model for a single HRU
  call coupled_em(&
  nGRU, &
@@ -248,8 +285,7 @@ real(rkind),intent(inout) :: newSnowDenMin(:), newSnowDenMult(:),newSnowDenScal(
 real(rkind),intent(inout) :: newSnowDenMultWind(:),newSnowDenMultAnd(:),newSnowDenBase(:),constSnowDen(:),snowfrz_scale(:)
 real(rkind),intent(inout) :: tempRangeTimestep(:),tempCritRain(:),frozenPrecipMultip(:),minwind(:),Frad_vis(:),Frad_direct(:),directScale(:)
 real(rkind),intent(inout) :: heightCanopyTop(:),heightCanopyBottom(:)
-real(rkind),intent(inout) :: airtemp(:),windspd(:),pptrate(:),spechum(:),airpres(:),SWRadAtm(:)
-real(rkind),intent(in),value :: time
+real(rkind),intent(inout) :: airtemp(:),windspd(:),pptrate(:),spechum(:),airpres(:),SWRadAtm(:),time(:)
 real(rkind),intent(inout) :: longitude(:), latitude(:), tan_slope(:), aspect(:),mHeight(:)
 real(rkind),intent(in),value :: tmZoneOffsetFracDay
 integer(i4b) :: NC_TIME_ZONE
@@ -277,7 +313,7 @@ newSnowDenMin(iGRU),newSnowDenMult(iGRU),newSnowDenScal(iGRU),newSnowDenAdd(iGRU
 newSnowDenMultWind(iGRU),newSnowDenMultAnd(iGRU),newSnowDenBase(iGRU),constSnowDen(iGRU),snowfrz_scale(iGRU), &
 tempRangeTimestep(iGRU),tempCritRain(iGRU),frozenPrecipMultip(iGRU),minwind(iGRU),Frad_vis(iGRU),Frad_direct(iGRU),directScale(iGRU), &
 heightCanopyTop(iGRU), heightCanopyBottom(iGRU),&
-airtemp(iGRU),windspd(iGRU),pptrate(iGRU),spechum(iGRU),airpres(iGRU),SWRadAtm(iGRU),time,&
+airtemp(iGRU),windspd(iGRU),pptrate(iGRU),spechum(iGRU),airpres(iGRU),SWRadAtm(iGRU),time(iGRU),&
 longitude(iGRU),latitude(iGRU),tan_slope(iGRU),aspect(iGRU),mHeight(iGRU),&
 tmZoneOffsetFracDay,NC_TIME_ZONE,data_step,refJulDay,&
 RSMIN(iGRU),minStomatalResistance(iGRU),&

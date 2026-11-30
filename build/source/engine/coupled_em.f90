@@ -21,7 +21,7 @@
 module coupled_em_module
 
 ! homegrown solver data types
-USE nrtype
+use nr_type
 USE globalData,only: verySmall ! a very small number used as an additive constant to check if substantial difference among real numbers
 
 ! physical constants
@@ -152,16 +152,17 @@ subroutine coupled_em(&
   USE tempAdjust_module,only:tempAdjust             ! adjust snow temperature associated with new snowfall
   USE var_derive_module,only:calcHeight             ! module to calculate height at layer interfaces and layer mid-point
   USE computSnowDepth_module,only:computSnowDepth   ! compute snow depth
-  USE enthalpyTemp_module,only:T2enthTemp_veg       ! convert temperature to enthalpy for vegetation
-  USE enthalpyTemp_module,only:T2enthTemp_snow      ! convert temperature to enthalpy for snow
-  USE enthalpyTemp_module,only:T2enthTemp_soil      ! convert temperature to enthalpy for soil
-  USE enthalpyTemp_module,only:enthTemp_or_enthalpy ! add phase change terms to delta temperature component of enthalpy or vice versa
+  USE convertEnthalpyTemp_module,only:T2enthTemp_veg       ! convert temperature to enthalpy for vegetation
+  USE convertEnthalpyTemp_module,only:T2enthTemp_snow      ! convert temperature to enthalpy for snow
+  USE convertEnthalpyTemp_module,only:T2enthTemp_soil      ! convert temperature to enthalpy for soil
+  USE convertEnthalpyTemp_module,only:enthTemp_or_enthalpy ! add phase change terms to delta temperature component of enthalpy or vice versa
   use device_data_types
   use initialize_device
   use globalData,only:flux2state_orig_d,maxSnowLayers,veryBig
-  use enthalpyTemp_module,only:h_lookup,t_lookup
+  use convertEnthalpyTemp_module,only:h_lookup,t_lookup
    USE var_lookup,only:iLookVarType                 ! look up structure for variable typed
    use globalData,only:minExpLogHgtFac,urbanVegCategory
+   use var_lookup,only:iLookFORCE,iLookTYPE,iLookATTR
 
   implicit none
 
@@ -169,19 +170,19 @@ subroutine coupled_em(&
   integer(i8b),intent(in)              :: hruId                  ! hruId
   real(rkind),intent(inout)            :: dt_init                ! used to initialize the size of the sub-step
   integer(i4b),intent(in)              :: dt_init_factor         ! Used to adjust the length of the timestep in the event of a failure
-  logical(lgt),intent(inout),device           :: computeVegFlux(nGRU)         ! flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
+  logical(lgt),intent(inout),device           :: computeVegFlux(:)         ! flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
   ! data structures (input)
-  type(type_data_device),intent(in)               :: type_data              ! type of vegetation and soil
-  type(attr_data_device),intent(in)               :: attr_data              ! spatial attributes
-  type(forc_data_device),intent(in)               :: forc_data              ! model forcing data
-  type(mpar_data_device),intent(in)         :: mpar_data              ! model parameters
-  type(bvar_data_device),intent(in)         :: bvar_data              ! basin-average model variables
+  type(var_i_device),intent(in)               :: type_data              ! type of vegetation and soil
+  type(var_d_device),intent(in)               :: attr_data              ! spatial attributes
+  type(var_d_device),intent(in)               :: forc_data              ! model forcing data
+  type(var_dlength_device),intent(in)         :: mpar_data              ! model parameters
+  type(var_dlength_device),intent(in)         :: bvar_data              ! basin-average model variables
   type(zLookup_device),intent(in)             :: lookup_data            ! lookup tables
   ! data structures (input-output)
-  type(indx_data_device),intent(inout)      :: indx_data              ! state vector geometry
-  type(prog_data_device),intent(inout)      :: prog_data              ! prognostic variables for a local HRU
-  type(diag_data_device),intent(inout)      :: diag_data              ! diagnostic variables for a local HRU
-  type(flux_data_device),intent(inout)      :: flux_data              ! model fluxes for a local HRU
+  type(var_ilength_device),intent(inout)      :: indx_data              ! state vector geometry
+  type(var_dlength_device),intent(inout)      :: prog_data              ! prognostic variables for a local HRU
+  type(var_dlength_device),intent(inout)      :: diag_data              ! diagnostic variables for a local HRU
+  type(var_dlength_index_device),intent(inout)      :: flux_data              ! model fluxes for a local HRU
   real(rkind),intent(in)               :: fracJulDay             ! fractional julian days since the start of year
   integer(i4b),intent(in)              :: yearLength             ! number of days in the current year
   ! error control
@@ -227,10 +228,10 @@ subroutine coupled_em(&
   logical(lgt)                         :: doLayerMerge           ! flag to denote the need to merge snow layers
   logical(lgt),parameter               :: backwardsCompatibility=.false.  ! flag to denote a desire to ensure backwards compatibility with previous branches for end of time step flux only 
   logical(lgt)                         :: checkMassBalance_ds    ! flag to check the mass balance over the data step
-  type(indx_data_device)                    :: indx_temp              ! temporary model index variables saved only on outer loop
-  type(indx_data_device)                    :: indx_temp0             ! temporary model index variables saved every time
-  type(prog_data_device)                    :: prog_temp              ! temporary model prognostic variables
-  type(diag_data_device)                    :: diag_temp              ! temporary model diagnostic variables
+  type(var_ilength_device)                    :: indx_temp              ! temporary model index variables saved only on outer loop
+  type(var_ilength_device)                    :: indx_temp0             ! temporary model index variables saved every time
+  type(var_dlength_device)                    :: prog_temp              ! temporary model prognostic variables
+  type(var_dlength_device)                    :: diag_temp              ! temporary model diagnostic variables
   real(rkind),device,allocatable              :: mLayerVolFracIceInit(:,:)! initial vector for volumetric fraction of ice (-)
   ! check SWE
   real(rkind),device                          :: oldSWE(nGRU)                 ! SWE at the start of the substep
@@ -242,8 +243,8 @@ subroutine coupled_em(&
   real(rkind),device                          :: massBalance(nGRU)            ! mass balance error (kg m-2)
   ! energy fluxes
   integer(i4b)                         :: iSoil                  ! index of soil layers
-  type(flux_data_device)                    :: flux_mean              ! timestep-average model fluxes for a local HRU
-  type(flux_data_device)                    :: flux_inner             ! inner step average model fluxes for a local HRU
+  type(var_dlength_index_device)                    :: flux_mean              ! timestep-average model fluxes for a local HRU
+  type(var_dlength_index_device)                    :: flux_inner             ! inner step average model fluxes for a local HRU
   real(rkind),allocatable,device              :: meanSoilCompress(:,:)    ! timestep-average soil compression by layer
   real(rkind),allocatable,device              :: innerSoilCompress(:,:)   ! inner step average soil compression by layer
   ! sublimation sums over substep and means over data_step
@@ -300,10 +301,12 @@ subroutine coupled_em(&
   ! ----------------------------------------------------------------------------------------------------------------------------------------------
   type(decisions_device) :: decisions
   type(veg_parameters) :: veg_param
+  integer(i4b) :: iGRU
     type(dim3) :: blocks,threads
     logical(lgt),device :: tooMuchSublim_d(nGRU)
     threads = dim3(128,1,1)
   blocks = dim3(nGRU/128+1,1,1)
+  
 
   ! initialize error control
   err=0; message="coupled_em/"
@@ -330,10 +333,10 @@ subroutine coupled_em(&
 
   ! link canopy depth to the information in the data structure
   canopy: associate(&
-    snowfrz_scale     => mpar_data%snowfrz_scale_    ,& ! scaling parameter for the snow freezing curve (K-1)
-    canopyDepth       => diag_data%scalarCanopyDepth ,& ! depth of the vegetation canopy (m) 
-    specificHeatVeg   => mpar_data%specificHeatVeg_  ,& ! specific heat of vegetation (J kg-1 K-1)
-    maxMassVegetation => mpar_data%maxMassVegetation_ & ! maximum mass of vegetation (kg m-2)
+    snowfrz_scale     => mpar_data%var(iLookPARAM%snowfrz_scale)%dat(1,:)    ,& ! scaling parameter for the snow freezing curve (K-1)
+    canopyDepth       => diag_data%var(iLookDIAG%scalarCanopyDepth)%dat(1,:) ,& ! depth of the vegetation canopy (m) 
+    specificHeatVeg   => mpar_data%var(iLookPARAM%specificHeatVeg)%dat(1,:)  ,& ! specific heat of vegetation (J kg-1 K-1)
+    maxMassVegetation => mpar_data%var(iLookPARAM%maxMassVegetation)%dat(1,:) & ! maximum mass of vegetation (kg m-2)
     )
 
     ! define the first step and first and last inner steps
@@ -342,24 +345,24 @@ subroutine coupled_em(&
     lastInnerStep = .false.
 
     ! create temporary data structures for prognostic variables
-    call allocate_device_prog_temp(prog_temp,nGRU,indx_data%nSoil)
+    call allocate_device_prog_temp(prog_temp,nGRU,nSoil)
     ! call resizeData(prog_meta(:),prog_data,prog_temp,err=err,message=cmessage)
     if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
 
     ! create temporary data structures for diagnostic variables
-    call allocate_device_diag_temp(diag_temp,nGRU,indx_data%nSoil)
+    call allocate_device_diag_temp(diag_temp,nGRU,nSoil)
     ! call resizeData(diag_meta(:),diag_data,diag_temp,err=err,message=cmessage)
     if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
 
     ! create temporary data structures for index variables
-    call allocate_device_indx_temp(indx_temp,indx_data,indx_data%nSoil,nGRU)
-    call allocate_device_indx_temp(indx_temp0,indx_data,indx_data%nSoil,nGRU)
+    call allocate_device_indx_temp(indx_meta,indx_temp,indx_data,nSoil,nGRU)
+    call allocate_device_indx_temp(indx_meta,indx_temp0,indx_data,nSoil,nGRU)
     ! call resizeData(indx_meta(:),indx_data,indx_temp,err=err,message=cmessage)
     ! call resizeData(indx_meta(:),indx_data,indx_temp0,err=err,message=cmessage)
     if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
 
     ! allocate space for the local fluxes
-    call allocate_device_flux_prev(flux_mean,indx_data%nSoil,nGRU)
+    call allocate_device_flux_prev(flux_mean,nSoil,nGRU)
     ! call allocLocal(flux_meta,flux_mean,nSnow,nSoil,err,cmessage)
     if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; end if
     ! call allocLocal(flux_meta,flux_inner,nSnow,nSoil,err,cmessage)
@@ -390,80 +393,143 @@ tooMuchSublim_d = tooMuchSublim
     ! NOTE - temporary assignment of minstep to foce something reasonable
     ! changing the maxstep parameter will make the outer and inner loop computations here in coupled_em happen more frequently
     ! changing the be_steps parameter will make the inner loop computations in opSplittin happen more frequently (e.g. be_steps = 32.0 give BE32)
-    minstep = mpar_data%minstep  ! minimum time step (s)
-    maxstep = mpar_data%maxstep  ! maximum time step (s)
-    maxstep_op = mpar_data%maxstep/be_steps  ! maximum time step (s) to run opSplittin over
+    minstep = minval(mpar_data%var(iLookPARAM%minstep)%dat)  ! minimum time step (s)
+    maxstep = maxval(mpar_data%var(iLookPARAM%maxstep)%dat)  ! maximum time step (s)
+    maxstep_op = maxstep/be_steps  ! maximum time step (s) to run opSplittin over
 
 
 
+associate(scalarCanopyLiq => prog_data%var(iLookPROG%scalarCanopyLiq)%dat(1,:), &
+  scalarCanopyIce => prog_data%var(iLookPROG%scalarCanopyIce)%dat(1,:),&
+  scalarCanopyTemp => prog_data%var(iLookPROG%scalarCanopyTemp)%dat(1,:), &
+  scalarCanopyEnthalpy => prog_data%var(iLookPROG%scalarCanopyEnthalpy)%dat(1,:), &
+  scalarCanairTemp => prog_data%var(iLookPROG%scalarCanairTemp)%dat(1,:), &
+  scalarSWE => prog_data%var(iLookPROG%scalarSWE)%dat(1,:), &
+  scalarSnowDepth => prog_data%var(iLookPROG%scalarSnowDepth)%dat(1,:), &
+  scalarSnowAlbedo => prog_data%var(iLookPROG%scalarSnowAlbedo)%dat(1,:), &
+  scalarAquiferStorage => prog_data%var(iLookPROG%scalarAquiferStorage)%dat(1,:), &
+  scalarBulkVolHeatCapVeg => diag_data%var(iLookDIAG%scalarBulkVolHeatCapVeg)%dat(1,:), &
+  scalarCanopyEnthTemp => diag_data%var(iLookDIAG%scalarCanopyEnthTemp)%dat(1,:), &
+  scalarNewSnowDensity => diag_data%var(iLookDIAG%scalarNewSnowDensity)%dat(1,:),&
+  scalarGroundSnowFraction => diag_data%var(iLookDIAG%scalarGroundSnowFraction)%dat(1,:),&
+  scalarSnowAge => diag_data%var(iLookDIAG%scalarSnowAge)%dat(1,:),&
+  scalarCosZenith => diag_data%var(iLookDIAG%scalarCosZenith)%dat(1,:),&
+  scalarExposedLAI => diag_data%var(iLookDIAG%scalarExposedLAI)%dat(1,:),&
+  scalarExposedSAI => diag_data%var(iLookDIAG%scalarExposedSAI)%dat(1,:),&
+  scalarCanopyWetFraction => diag_data%var(iLookDIAG%scalarCanopyWetFraction)%dat(1,:),&
+  scalarCanopySunlitFraction => diag_data%var(iLookDIAG%scalarCanopySunlitFraction)%dat(1,:),&
+  scalarCanopySunlitLAI => diag_data%var(iLookDIAG%scalarCanopySunlitLAI)%dat(1,:),&
+  scalarCanopyShadedLAI => diag_data%var(iLookDIAG%scalarCanopyShadedLAI)%dat(1,:),&
+  scalarGroundAlbedo => diag_data%var(iLookDIAG%scalarGroundAlbedo)%dat(1,:), &
+  scalarCanopyLiqMax => diag_data%var(iLookDIAG%scalarCanopyLiqMax)%dat(1,:),&
+  scalarCanopyIceMax => diag_data%var(iLookDIAG%scalarCanopyIceMax)%dat(1,:),&
+  scalarRootZoneTemp => diag_data%var(iLookDIAG%scalarRootZoneTemp)%dat(1,:),&
+  scalarLAI => diag_data%var(iLookDIAG%scalarLAI)%dat(1,:),&
+  scalarSAI => diag_data%var(iLookDIAG%scalarSAI)%dat(1,:),&
+  scalarGrowingSeasonIndex => diag_data%var(iLookDIAG%scalarGrowingSeasonIndex)%dat(1,:),&
+  scalarFoliageNitrogenFactor => diag_data%var(iLookDIAG%scalarFoliageNitrogenFactor)%dat(1,:),&
+  scalarTotalSoilLiq => diag_data%var(iLookDIAG%scalarTotalSoilLiq)%dat(1,:),&
+  scalarTotalSoilIce => diag_data%var(iLookDIAG%scalarTotalSoilIce)%dat(1,:), &
+  nLayers => indx_data%var(iLookINDEX%nLayers)%dat(1,:), &
+  nSnow => indx_data%var(iLookINDEX%nSnow)%dat(1,:), &
+  nSoil => indx_data%var(iLookINDEX%nSoil)%dat(1,:), &
+  rootingDepth => mpar_data%var(iLookPARAM%rootingDepth)%dat(1,:), &
+  canopyWettingFactor => mpar_data%var(iLookPARAM%canopyWettingFactor)%dat(1,:), &
+  canopyWettingExp => mpar_data%var(iLookPARAM%canopyWettingExp)%dat(1,:), &
+  Frad_vis => mpar_data%var(iLookPARAM%Frad_vis)%dat(1,:), &
+  heightCanopyTop => mpar_data%var(iLookPARAM%heightCanopyTop)%dat(1,:), &
+  heightCanopyBottom => mpar_data%var(iLookPARAM%heightCanopyBottom)%dat(1,:), &
+  albedoMax => mpar_data%var(iLookPARAM%albedoMax)%dat(1,:), &
+  albedoMaxVisible => mpar_data%var(iLookPARAM%albedoMaxVisible)%dat(1,:), &
+  albedoMaxNearIR => mpar_data%var(iLookPARAM%albedoMaxNearIR)%dat(1,:), &
+  z0Snow => mpar_data%var(iLookPARAM%z0Snow)%dat(1,:), &
+  z0Soil => mpar_data%var(iLookPARAM%z0Soil)%dat(1,:), &
+  refInterceptCapSnow => mpar_data%var(iLookPARAM%refInterceptCapSnow)%dat(1,:), &
+  ratioDrip2Unloading => mpar_data%var(iLookPARAM%ratioDrip2Unloading)%dat(1,:), &
+  snowUnloadingCoeff => mpar_data%var(iLookPARAM%snowUnloadingCoeff)%dat(1,:),&
+  minTempUnloading => mpar_data%var(iLookPARAM%minTempUnloading)%dat(1,:), &
+  minWindUnloading => mpar_data%var(iLookPARAM%minWindUnloading)%dat(1,:), &
+  rateTempUnloading => mpar_data%var(iLookPARAM%rateTempUnloading)%dat(1,:), &
+  rateWindUnloading => mpar_data%var(iLookPARAM%rateWindUnloading)%dat(1,:),&
+  Frad_direct => mpar_data%var(iLookPARAM%Frad_direct)%dat(1,:),&
+  albedoMinWinter => mpar_data%var(iLookPARAM%albedoMinWinter)%dat(1,:), &
+  albedoMinSpring => mpar_data%var(iLookPARAM%albedoMinSpring)%dat(1,:),&
+  albedoMinVisible => mpar_data%var(iLookPARAM%albedoMinVisible)%dat(1,:),&
+  albedoMinNearIR => mpar_data%var(iLookPARAM%albedoMinNearIR)%dat(1,:),&
+  albedoDecayRate => mpar_data%var(iLookPARAM%albedoDecayRate)%dat(1,:),&
+  tempScalGrowth => mpar_data%var(iLookPARAM%tempScalGrowth)%dat(1,:),&
+  albedoSootLoad => mpar_data%var(iLookPARAM%albedoSootLoad)%dat(1,:),&
+  albedoRefresh => mpar_data%var(iLookPARAM%albedoRefresh)%dat(1,:),&
+  refInterceptCapRain =>  mpar_data%var(iLookPARAM%refInterceptCapRain)%dat(1,:))
 
-    call initialize_coupled_em_kernel<<<blocks,threads>>>(nGRU,flux_data%data,flux_data%ixScalarThroughfallRain,flux_data%ixScalarRainfall,flux_data%ixScalarCanopyLiqDrainage,&
+  call initialize_coupled_em_kernel<<<blocks,threads>>>(nGRU,flux_data%dat,flux_data%var(iLookFLUX%ScalarThroughfallRain)%ixStart,flux_data%var(iLookFLUX%ScalarRainfall)%ixStart,flux_data%var(iLookFLUX%ScalarCanopyLiqDrainage)%ixStart,&
   bal_veg,bal_snow,bal_soil,bal_aq,&
   computeVegFlux,&
   canopyDepth,&
   snowfrz_scale,specificHeatVeg,maxMassVegetation,&
-  prog_data%scalarCanopyLiq,prog_data%scalarCanopyIce,prog_data%scalarCanopyTemp,&
-  diag_data%scalarBulkVolHeatCapVeg,&
+  scalarCanopyLiq,scalarCanopyIce,scalarCanopyTemp,&
+  scalarBulkVolHeatCapVeg,&
   computeEnthalpy,enthalpyStateVec,&
-  diag_data%scalarCanopyEnthTemp,prog_data%scalarCanopyEnthalpy,&
+  scalarCanopyEnthTemp,scalarCanopyEnthalpy,&
   data_step,exposedVAI,&
   decisions%snowIncept,decisions%snowUnload,&
-  forc_data%airtemp,&
-  mpar_data%refInterceptCapSnow_,mpar_data%ratioDrip2Unloading_,mpar_data%snowUnloadingCoeff_,&
-  mpar_data%minTempUnloading_,mpar_data%minWindUnloading_,mpar_data%rateTempUnloading_,mpar_data%rateWindUnloading_,&
-  diag_data%scalarNewSnowDensity,prog_data%scalarCanairTemp,&
-  flux_data%ixScalarSnowfall,flux_data%ixScalarWindspdCanopyTop,&
-  flux_data%ixScalarThroughfallSnow,flux_data%ixScalarCanopySnowUnloading,&
-  indx_data%nSnow,indx_data%nSoil,indx_data%nLayers,&
-  decisions%canopySrad,type_data%vegTypeIndex,&
-  prog_data%scalarSWE,prog_data%scalarSnowDepth,&
-  prog_data%mLayerVolFracLiq,prog_data%spectralSnowAlbedoDiffuse,&
-  prog_data%scalarSnowAlbedo,prog_data%mLayerTemp,&
-  diag_data%scalarGroundSnowFraction,diag_data%scalarSnowAge,diag_data%scalarCosZenith,&
-  diag_data%spectralSnowAlbedoDirect,diag_data%scalarExposedLAI,diag_data%scalarExposedSAI,&
-  diag_data%scalarCanopyWetFraction,diag_data%scalarCanopySunlitFraction,&
-  diag_data%scalarCanopySunlitLAI,diag_data%scalarCanopyShadedLAI,&
-  diag_data%spectralAlbGndDirect,diag_data%spectralAlbGndDiffuse,diag_data%scalarGroundAlbedo,&
-  flux_data%ixSpectralIncomingDirect_start,flux_data%ixSpectralIncomingDirect_end,flux_data%ixSpectralIncomingDiffuse_start,flux_data%ixspectralIncomingDiffuse_end,&
-  flux_data%ixScalarCanopySunlitPAR,flux_data%ixscalarCanopyShadedPAR,&
-  flux_data%ixSpectralBelowCanopyDirect_start,flux_data%ixSpectralBelowCanopyDirect_end,flux_data%ixSpectralBelowCanopyDiffuse_start,flux_data%ixSpectralBelowCanopyDiffuse_end,&
-  flux_data%ixScalarBelowCanopySolar,flux_data%ixScalarCanopyAbsorbedSolar,flux_data%ixScalarGroundAbsorbedSolar,&
+  forc_data%var(iLookFORCE%airtemp)%dat,&
+  refInterceptCapSnow,ratioDrip2Unloading,snowUnloadingCoeff,&
+  minTempUnloading,minWindUnloading,rateTempUnloading,rateWindUnloading,&
+  scalarNewSnowDensity,scalarCanairTemp,&
+  flux_data%var(iLookFLUX%ScalarSnowfall)%ixStart,flux_data%var(iLookFLUX%ScalarWindspdCanopyTop)%ixStart,&
+  flux_data%var(iLookFLUX%ScalarThroughfallSnow)%ixStart,flux_data%var(iLookFLUX%ScalarCanopySnowUnloading)%ixStart,&
+  nSnow,nSoil,nLayers,&
+  decisions%canopySrad,type_data%var(iLookTYPE%vegTypeIndex)%dat,&
+  scalarSWE,scalarSnowDepth,&
+  prog_data%var(iLookPROG%mLayerVolFracLiq)%dat,prog_data%var(iLookPROG%spectralSnowAlbedoDiffuse)%dat,&
+  scalarSnowAlbedo,prog_data%var(iLookPROG%mLayerTemp)%dat,&
+  scalarGroundSnowFraction,scalarSnowAge,scalarCosZenith,&
+  diag_data%var(iLookDIAG%spectralSnowAlbedoDirect)%dat,scalarExposedLAI,scalarExposedSAI,&
+  scalarCanopyWetFraction,scalarCanopySunlitFraction,&
+  scalarCanopySunlitLAI,scalarCanopyShadedLAI,&
+  diag_data%var(iLookDIAG%spectralAlbGndDirect)%dat,diag_data%var(iLookDIAG%spectralAlbGndDiffuse)%dat,scalarGroundAlbedo,&
+  flux_data%var(iLookFLUX%SpectralIncomingDirect)%ixStart,flux_data%var(iLookFLUX%SpectralIncomingDirect)%ixEnd,flux_data%var(iLookFLUX%SpectralIncomingDiffuse)%ixStart,flux_data%var(iLookFLUX%spectralIncomingDiffuse)%ixEnd,&
+  flux_data%var(iLookFLUX%ScalarCanopySunlitPAR)%ixStart,flux_data%var(iLookFLUX%scalarCanopyShadedPAR)%ixStart,&
+  flux_data%var(iLookFLUX%SpectralBelowCanopyDirect)%ixStart,flux_data%var(iLookFLUX%SpectralBelowCanopyDirect)%ixEnd,flux_data%var(iLookFLUX%spectralBelowCanopyDiffuse)%ixStart,flux_data%var(iLookFLUX%SpectralBelowCanopyDiffuse)%ixEnd,&
+  flux_data%var(iLookFLUX%ScalarBelowCanopySolar)%ixStart,flux_data%var(iLookFLUX%ScalarCanopyAbsorbedSolar)%ixStart,flux_data%var(iLookFLUX%ScalarGroundAbsorbedSolar)%ixStart,&
   veg_param%ALBSAT,veg_param%ALBDRY,veg_param%RHOL,veg_param%RHOS,veg_param%TAUL,veg_param%TAUS,&
   veg_param%alblak,veg_param%omegas,veg_param%betads,veg_param%betais,veg_param%hvt_,veg_param%hvb_,veg_param%rc,veg_param%opt_rad,veg_param%xl,veg_param%opt_alb,&
   decisions%alb_method,&
-  mpar_data%Frad_vis_,mpar_data%Frad_direct_,&
-  mpar_data%albedoMax_,mpar_data%albedoMinWinter_,mpar_data%albedoMinSpring_,&
-  mpar_data%albedoMaxVisible_,mpar_data%albedoMinVisible_,&
-  mpar_data%albedoMaxNearIR_,mpar_data%albedoMinNearIR_,&
-  mpar_data%albedoDecayRate_,mpar_data%tempScalGrowth_,&
-  mpar_data%albedoSootLoad_,mpar_data%albedoRefresh_,&
-  diag_data%scalarCanopyLiqMax,diag_data%scalarCanopyIceMax,&
-  mpar_data%canopyWettingFactor_,mpar_data%canopyWettingExp_,&
+  Frad_vis,Frad_direct,&
+  albedoMax,albedoMinWinter,albedoMinSpring,&
+  albedoMaxVisible,albedoMinVisible,&
+  albedoMaxNearIR,albedoMinNearIR,&
+  albedoDecayRate,tempScalGrowth,&
+  albedoSootLoad,albedoRefresh,&
+  scalarCanopyLiqMax,scalarCanopyIceMax,&
+  canopyWettingFactor,canopyWettingExp,&
   computeVegFluxOld,modifiedVegState,&
-  mpar_data%refInterceptCapRain_,&
+  refInterceptCapRain,&
   decisions%bcUpprTdyn,decisions%bcUpprSoiH,&
   fracJulDay,yearLength,&
-  attr_data%latitude,&
-  mpar_data%z0Snow_,mpar_data%z0Soil_,&
-  mpar_data%heightCanopyTop_,mpar_data%heightCanopyBottom_,&
-  diag_data%scalarRootZoneTemp,diag_data%scalarLAI,diag_data%scalarSAI,&
-  diag_data%scalarGrowingSeasonIndex,&
+  attr_data%var(iLookATTR%latitude)%dat,&
+  z0Snow,z0Soil,&
+  heightCanopyTop,heightCanopyBottom,&
+  scalarRootZoneTemp,scalarLAI,scalarSAI,&
+  scalarGrowingSeasonIndex,&
   veg_param%dveg,veg_param%iswater,veg_param%isbarren,veg_param%issnow,&
   veg_param%laim_,veg_param%saim_,veg_param%tmin,&
   urbanVegCategory,minExpLogHgtFac,&
-  prog_data%iLayerHeight,mpar_data%rootingDepth_,diag_data%scalarFoliageNitrogenFactor,oldSWE,&
-  prog_data%mLayerDepth,use_lookup,&
+  prog_data%var(iLookPROG%iLayerHeight)%dat,rootingDepth,scalarFoliageNitrogenFactor,oldSWE,&
+  prog_data%var(iLookPROG%mLayerDepth)%dat,use_lookup,&
   decisions%nrgConserv,&
   scalarInitCanopyLiq,scalarInitCanopyIce,&
-  diag_data%scalarTotalSoilLiq,diag_data%scalarTotalSoilIce, &
-  prog_data%mLayerVolFracIce, &
+  scalarTotalSoilLiq,scalarTotalSoilIce, &
+  prog_data%var(iLookPROG%mLayerVolFracIce)%dat, &
   balanceCanopyWater0, balanceSoilWater0, balanceAquifer0, &
-  prog_data%scalarAquiferStorage,flux_mean%data,&
+  scalarAquiferStorage,flux_mean%dat,&
   innerEffRainfall, sumCanopySublimation, sumLatHeatCanopyEvap, sumSenHeatCanopy, sumSnowSublimation,&
   innerBalance,innerBalanceLayerMass,innerBalanceLayerNrg,&
   mLayerVolFracIceInit,&
   sfcMeltPond, meanCanopySublimation,meanLatHeatCanopyEvap,meanSenHeatCanopy,&
   effRainfall,meanSoilCompress,meanBalance,modifiedLayers)
+  end associate
 
   err = cudaDeviceSynchronize()
     ! ****************************************************************************************************
@@ -509,7 +575,7 @@ tooMuchSublim_d = tooMuchSublim
       else ! resize current data to temp0, temp0 is saved for next run
         ! call resizeData(indx_meta(:),indx_data,indx_temp0,err=err,message=cmessage)
         if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
-        indx_temp0=indx_data!call finalize_device_indx_data(indx_data,indx_temp0)
+        ! indx_temp0=indx_data!call finalize_device_indx_data(indx_data,indx_temp0)
       endif
 
       ! check if on outer loop, always do outer if after failed step and on then on reduced whole_step
@@ -526,78 +592,123 @@ tooMuchSublim_d = tooMuchSublim
 
         ! save/recover copies of index variables, temp saved on lastInnerStep, failed starts at lastInnerStep
         ! do iVar=1,size(indx_data%var)
-          select case(stepFailure)
-            case(.false.); indx_temp=indx_data
-            case(.true.);  indx_data=indx_temp
-          end select
+        !   select case(stepFailure)
+        !     case(.false.); indx_temp%var(iVar)%dat=indx_data%var(iVar)%dat
+        !     case(.true.);  indx_data%var(iVar)%dat=indx_temp%var(iVar)%dat
+        !   end select
         ! end do  ! looping through variables
 
         ! save/recover copies of prognostic variables
-        ! do iVar=1,size(prog_data%var)
+        do iVar=1,size(prog_data%var)
           select case(stepFailure)
-            case(.false.); prog_temp = prog_data
-            case(.true.);  prog_data = prog_temp
+            case(.false.); prog_temp%var(iVar)%dat = prog_data%var(iVar)%dat
+            case(.true.);  prog_data%var(iVar)%dat = prog_temp%var(iVar)%dat
           end select
-        ! end do  ! looping through variables
+        end do  ! looping through variables
 
         ! save/recover copies of diagnostic variables
-        ! do iVar=1,size(diag_data%var)
+        do iVar=1,size(diag_data%var)
           select case(stepFailure)
-            case(.false.); diag_temp=diag_data
-            case(.true.);  diag_data=diag_temp
+            case(.false.); diag_temp%var(iVar)%dat=diag_data%var(iVar)%dat
+            case(.true.);  diag_data%var(iVar)%dat=diag_temp%var(iVar)%dat
           end select
-        ! end do  ! looping through variables
+        end do  ! looping through variables
 
-        nSoil = indx_data%nSoil
+        nSoil = maxval(indx_data%var(iLookINDEX%nSoil)%dat(1,:))
         ! *** merge/sub-divide snow layers...
         ! -----------------------------------
   err = cudaDeviceSynchronize()
 
-        call resize_snow_kernel<<<blocks,threads>>>(nGRU,decisions%snowLayers,indx_data%nSnow,indx_data%nLayers,nSoil, &
- prog_data%mLayerTemp,prog_data%mLayerVolFracIce,prog_data%mLayerVolFracLiq, &
-prog_data%mLayerVolFracWat,prog_data%mLayerEnthalpy,prog_data%mLayerDepth, prog_data%mLayerHeight, prog_data%iLayerHeight, &
-diag_data%mLayerVolHtCapBulk, diag_data%mLayerCm, diag_data%mLayerThermalC, diag_data%iLayerThermalC, &
-diag_data%mLayerEnthTemp, diag_data%mLayerFracLiqSnow, diag_data%mLayerThetaResid, diag_data%mLayerPoreSpace, &
-diag_data%mLayerMeltFreeze, diag_data%mLayerVolFracAir, diag_data%balanceLayerNrg, diag_data%balanceLayerMass,&
-flux_data%data, &
-flux_data%ixILayerConductiveFlux_start,flux_data%ixILayerConductiveFlux_end, &
-flux_data%ixILayerAdvectiveFlux_start,flux_data%ixILayerAdvectiveFlux_end, &
-flux_data%ixILayerNrgFlux_start,flux_data%ixILayerNrgFlux_end, flux_data%ixMLayerNrgFlux_start,flux_data%ixMLayerNrgFlux_end, &
-flux_data%ixILayerLiqFluxSnow_start,flux_data%ixILayerLiqFluxSnow_end,flux_data%ixMLayerLiqFluxSnow_start,flux_data%ixMLayerLiqFluxSnow_end, &
-    indx_data%layerType,indx_data%ixHydType, &
-    indx_data%ixSnowSoilNrg, indx_data%ixSnowOnlyNrg, &
-    indx_data%ixSnowSoilHyd, indx_data%ixSnowOnlyHyd, &
-    indx_data%ixNrgLayer, indx_data%ixHydLayer,&
-    tooMuchMelt, mpar_data%zMin_,&
-    mpar_data%zMinLayer1_,mpar_data%zMinLayer2_,mpar_data%zminLayer3_,mpar_data%zminLayer4_,mpar_data%zminLayer5_, &
+  associate(scalarSnowDepth => prog_data%var(iLookPROG%scalarSnowDepth)%dat(1,:), &
+    scalarSWE => prog_data%var(iLookPROG%scalarSWE)%dat(1,:), &
+    scalarSnowAlbedo => prog_data%var(iLookPROG%scalarSnowAlbedo)%dat(1,:), &
+    ixWatAquifer => indx_data%var(iLookINDEX%ixWatAquifer)%dat(1,:), &
+    ixNrgCanair => indx_data%var(iLookINDEX%ixNrgCanair)%dat(1,:), &
+    ixNrgCanopy => indx_data%var(iLookINDEX%ixNrgCanopy)%dat(1,:), &
+    ixHydCanopy => indx_data%var(iLookINDEX%ixHydCanopy)%dat(1,:), &
+    nCasNrg => indx_data%var(iLookINDEX%nCasNrg)%dat(1,:), &
+  nLayers => indx_data%var(iLookINDEX%nLayers)%dat(1,:), &
+  nState => indx_data%var(iLookINDEX%nState)%dat(1,:), &
+  nSnow => indx_data%var(iLookINDEX%nSnow)%dat(1,:), &
+  nVegNrg => indx_data%var(iLookINDEX%nVegNrg)%dat(1,:), &
+  nVegMass => indx_data%var(iLookINDEX%nVegMass)%dat(1,:),&
+  nVegState => indx_data%var(iLookINDEX%nVegState)%dat(1,:), &
+  nNrgState => indx_data%var(iLookINDEX%nNrgState)%dat(1,:), &
+  nWatState => indx_data%var(iLookINDEX%nWatState)%dat(1,:),&
+  nMatState => indx_data%var(iLookINDEX%nMatState)%dat(1,:), &
+  nMassState => indx_data%var(iLookINDEX%nMassState)%dat(1,:), &
+  nSoil => indx_data%var(iLookINDEX%nSoil)%dat(1,:), &
+  Frad_vis => mpar_data%var(iLookPARAM%Frad_vis)%dat(1,:), &
+  zMin => mpar_data%var(iLookPARAM%zMin)%dat(1,:),&
+    zMinLayer1 => mpar_data%var(iLookPARAM%zMinLayer1)%dat(1,:),&
+    zMinLayer2 => mpar_data%var(iLookPARAM%zMinLayer2)%dat(1,:),&
+    zminLayer3 => mpar_data%var(iLookPARAM%zminLayer3)%dat(1,:),&
+    zminLayer4 => mpar_data%var(iLookPARAM%zminLayer4)%dat(1,:),&
+    zminLayer5 => mpar_data%var(iLookPARAM%zminLayer5)%dat(1,:), &
+    zmax => mpar_data%var(iLookPARAM%zmax)%dat(1,:), &
+    zmaxLayer1_lower => mpar_data%var(iLookPARAM%zmaxLayer1_lower)%dat(1,:),&
+    zmaxLayer2_lower => mpar_data%var(iLookPARAM%zmaxLayer2_lower)%dat(1,:), &
+    zmaxLayer3_lower => mpar_data%var(iLookPARAM%zmaxLayer3_lower)%dat(1,:), &
+    zmaxLayer4_lower => mpar_data%var(iLookPARAM%zmaxLayer4_lower)%dat(1,:), &
+    zmaxLayer1_upper => mpar_data%var(iLookPARAM%zmaxLayer1_upper)%dat(1,:), &
+    zmaxLayer2_upper => mpar_data%var(iLookPARAM%zmaxLayer2_upper)%dat(1,:), &
+    zmaxLayer3_upper => mpar_data%var(iLookPARAM%zmaxLayer3_upper)%dat(1,:), &
+    zmaxLayer4_upper => mpar_data%var(iLookPARAM%zmaxLayer4_upper)%dat(1,:), &
+    albedoMax => mpar_data%var(iLookPARAM%albedoMax)%dat(1,:), &
+    albedoMaxVisible => mpar_data%var(iLookPARAM%albedoMaxVisible)%dat(1,:), &
+    albedoMaxNearIR => mpar_data%var(iLookPARAM%albedoMaxNearIR)%dat(1,:), &
+    vGn_alpha => mpar_data%var(iLookPARAM%vGn_alpha)%dat,&
+    vGn_n => mpar_data%var(iLookPARAM%vGn_n)%dat,&
+    theta_sat => mpar_data%var(iLookPARAM%theta_sat)%dat,&
+    theta_res => mpar_data%var(iLookPARAM%theta_res)%dat, &
+    soil_dens_intr => mpar_data%var(iLookPARAM%soil_dens_intr)%dat)
+        call resize_snow_kernel<<<blocks,threads>>>(nGRU,decisions%snowLayers,nSnow,nLayers,nSoil, &
+ prog_data%var(iLookPROG%mLayerTemp)%dat,prog_data%var(iLookPROG%mLayerVolFracIce)%dat,prog_data%var(iLookPROG%mLayerVolFracLiq)%dat, &
+prog_data%var(iLookPROG%mLayerVolFracWat)%dat,prog_data%var(iLookPROG%mLayerEnthalpy)%dat,prog_data%var(iLookPROG%mLayerDepth)%dat, prog_data%var(iLookPROG%mLayerHeight)%dat, prog_data%var(iLookPROG%iLayerHeight)%dat, &
+diag_data%var(iLookDIAG%mLayerVolHtCapBulk)%dat, diag_data%var(iLookDIAG%mLayerCm)%dat, diag_data%var(iLookDIAG%mLayerThermalC)%dat, diag_data%var(iLookDIAG%iLayerThermalC)%dat, &
+diag_data%var(iLookDIAG%mLayerEnthTemp)%dat, diag_data%var(iLookDIAG%mLayerFracLiqSnow)%dat, diag_data%var(iLookDIAG%mLayerThetaResid)%dat, diag_data%var(iLookDIAG%mLayerPoreSpace)%dat, &
+diag_data%var(iLookDIAG%mLayerMeltFreeze)%dat, diag_data%var(iLookDIAG%mLayerVolFracAir)%dat, diag_data%var(iLookDIAG%balanceLayerNrg)%dat, diag_data%var(iLookDIAG%balanceLayerMass)%dat,&
+flux_data%dat, &
+flux_data%var(iLookFLUX%ILayerConductiveFlux)%ixStart,flux_data%var(iLookFLUX%ILayerConductiveFlux)%ixEnd, &
+flux_data%var(iLookFLUX%ILayerAdvectiveFlux)%ixStart,flux_data%var(iLookFLUX%ILayerAdvectiveFlux)%ixEnd, &
+flux_data%var(iLookFLUX%ILayerNrgFlux)%ixStart,flux_data%var(iLookFLUX%ILayerNrgFlux)%ixEnd, flux_data%var(iLookFLUX%mLayerNrgFlux)%ixStart,flux_data%var(iLookFLUX%mLayerNrgFlux)%ixEnd, &
+flux_data%var(iLookFLUX%ILayerLiqFluxSnow)%ixStart,flux_data%var(iLookFLUX%ILayerLiqFluxSnow)%ixEnd,flux_data%var(iLookFLUX%mLayerLiqFluxSnow)%ixStart,flux_data%var(iLookFLUX%mLayerLiqFluxSnow)%ixEnd, &
+    indx_data%var(iLookINDEX%layerType)%dat,indx_data%var(iLookINDEX%ixHydType)%dat, &
+    indx_data%var(iLookINDEX%ixSnowSoilNrg)%dat, indx_data%var(iLookINDEX%ixSnowOnlyNrg)%dat, &
+    indx_data%var(iLookINDEX%ixSnowSoilHyd)%dat, indx_data%var(iLookINDEX%ixSnowOnlyHyd)%dat, &
+    indx_data%var(iLookINDEX%ixNrgLayer)%dat, indx_data%var(iLookINDEX%ixHydLayer)%dat,&
+    tooMuchMelt, zMin,&
+    zMinLayer1,zMinLayer2,zminLayer3,zminLayer4,zminLayer5, &
     modifiedLayers,snowfrz_scale,lookup_data%h_lookup,lookup_data%t_lookup, &
-    prog_data%scalarSnowDepth, prog_data%scalarSWE, &
-    mpar_data%zmax_, &
-    mpar_data%zmaxLayer1_lower_, mpar_data%zmaxLayer2_lower_, mpar_data%zmaxLayer3_lower_, mpar_data%zmaxLayer4_lower_, &
-    mpar_data%zmaxLayer1_upper_, mpar_data%zmaxLayer2_upper_, mpar_data%zmaxLayer3_upper_, mpar_data%zmaxLayer4_upper_, &
+    scalarSnowDepth, scalarSWE, &
+    zmax, &
+    zmaxLayer1_lower, zmaxLayer2_lower, zmaxLayer3_lower, zmaxLayer4_lower, &
+    zmaxLayer1_upper, zmaxLayer2_upper, zmaxLayer3_upper, zmaxLayer4_upper, &
     decisions%canopySrad, decisions%alb_method, &
-    mpar_data%albedoMax_, mpar_data%albedoMaxVisible_, mpar_data%albedoMaxNearIR_, &
-    prog_data%spectralSnowAlbedoDiffuse, diag_data%spectralSnowAlbedoDirect, prog_data%scalarSnowAlbedo, &
-    veryBig,mpar_data%Frad_vis_,maxSnowLayers,&
+    albedoMax, albedoMaxVisible, albedoMaxNearIR, &
+    prog_data%var(iLookPROG%spectralSnowAlbedoDiffuse)%dat, diag_data%var(iLookDIAG%spectralSnowAlbedoDirect)%dat, scalarSnowAlbedo, &
+    veryBig,Frad_vis,maxSnowLayers,&
     firstSubStep,modifiedVegState,&
-  indx_data%nCasNrg,indx_data%nVegNrg,indx_data%nVegMass,&
-  indx_data%nVegState,indx_data%nNrgState,indx_data%nWatState,&
-  indx_data%nMatState,indx_data%nMassState,indx_data%nState,&
-  indx_data%ixNrgCanair,indx_data%ixNrgCanopy,indx_data%ixHydCanopy,indx_data%ixWatAquifer,&
-  indx_data%ixSoilState,&
-  indx_data%ixControlVolume,indx_data%ixDomainType,indx_data%ixStateType,&
+  nCasNrg,nVegNrg,nVegMass,&
+  nVegState,nNrgState,nWatState,&
+  nMatState,nMassState,nState,&
+  ixNrgCanair,ixNrgCanopy,ixHydCanopy,ixWatAquifer,&
+  indx_data%var(iLookINDEX%ixSoilState)%dat,&
+  indx_data%var(iLookINDEX%ixAllState)%dat,indx_data%var(iLookINDEX%ixLayerState)%dat,&
+  indx_data%var(iLookINDEX%ixControlVolume)%dat,indx_data%var(iLookINDEX%ixDomainType)%dat,indx_data%var(iLookINDEX%ixStateType)%dat,&
   computeVegFlux,includeAquifer, &
-  mpar_data%vGn_alpha_,mpar_data%vGn_n_,mpar_data%theta_sat_,mpar_data%theta_res_, diag_data%scalarVGn_m, mpar_data%soil_dens_intr_,&
+  vGn_alpha,vGn_n,theta_sat,theta_res, diag_data%var(iLookDIAG%scalarVGn_m)%dat, soil_dens_intr,&
   lookup_data%temperature,lookup_data%psiLiq_int,lookup_data%deriv2,use_lookup,&
-  prog_data%mLayerMatricHead,&
+  prog_data%var(iLookPROG%mLayerMatricHead)%dat,&
   enthalpyStateVec,computeEnthalpy)
+  end associate
 
   err = cudaDeviceSynchronize()
 
         ! save the number of snow and soil layers
         ! nSnow   = maxval(indx_data%nSnow)
-        nSnow = maxSnowLayers+1
-        nSoil   = indx_data%nSoil
+        nSnow = maxSnowLayers
+        nSoil   = maxval(indx_data%var(iLookINDEX%nSoil)%dat(1,:))
         ! nLayers = maxval(indx_data%nLayers)
         nLayers = maxSnowLayers+nSoil
 
@@ -606,15 +717,19 @@ flux_data%ixILayerLiqFluxSnow_start,flux_data%ixILayerLiqFluxSnow_end,flux_data%
         ! if(modifiedVegState .or. modifiedLayers)then
 
           ! create temporary data structures for prognostic variables
-          prog_temp=prog_data
+        do iVar=1,size(prog_data%var)
+          prog_temp%var(iVar)%dat=prog_data%var(iVar)%dat
+        end do
           if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
 
           ! create temporary data structures for diagnostic variables
-          diag_temp = diag_data
+          do iVar=1,size(diag_temp%var)
+          diag_temp%var(iVar)%dat = diag_data%var(iVar)%dat
+          end do
           if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
 
           ! create temporary data structures for index variables
-          indx_temp=indx_data!call finalize_device_indx_data(indx_data,indx_temp)
+          ! indx_temp=indx_data!call finalize_device_indx_data(indx_data,indx_temp)
           if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
   err = cudaDeviceSynchronize()
 
@@ -628,35 +743,57 @@ flux_data%ixILayerLiqFluxSnow_start,flux_data%ixILayerLiqFluxSnow_end,flux_data%
         ! endif  ! if modified the states
 
         ! define the number of state variables
-        nState = maxval(indx_data%nState)
+        ! nState = maxval(indx_data%var(iLookINDEX%nState)%dat)
         nState = (maxSnowLayers + nSoil)*2 + 4
 
         ! *** compute diagnostic variables for each layer...
         ! --------------------------------------------------
         ! NOTE: this needs to be done AFTER volicePack, since layers may have been sub-divided and/or merged, and need to specifically send in canopy depth
+        associate(&
+          scalarCanopyIce => prog_data%var(iLookPROG%scalarCanopyIce)%dat(1,:),&
+          scalarCanopyLiq => prog_data%var(iLookPROG%scalarCanopyLiq)%dat(1,:),&
+          scalarSWE => prog_data%var(iLookPROG%scalarSWE)%dat(1,:), &
+          scalarSnowDepth => prog_data%var(iLookPROG%scalarSnowDepth)%dat(1,:),&
+           scalarSfcMeltPond => prog_data%var(iLookPROG%scalarSfcMeltPond)%dat(1,:),&
+            scalarCanopyWat => prog_data%var(iLookPROG%scalarCanopyWat)%dat(1,:), &
+            scalarBulkVolHeatCapVeg => diag_data%var(iLookDIAG%scalarBulkVolHeatCapVeg)%dat(1,:), &
+  nLayers => indx_data%var(iLookINDEX%nLayers)%dat(1,:), &
+  nSnow => indx_data%var(iLookINDEX%nSnow)%dat(1,:), &
+  nSoil => indx_data%var(iLookINDEX%nSoil)%dat(1,:), &
+  fixedThermalCond_snow => mpar_data%var(iLookPARAM%fixedThermalCond_snow)%dat(1,:), &
+    soil_dens_intr => mpar_data%var(iLookPARAM%soil_dens_intr)%dat,&
+    thCond_soil => mpar_data%var(iLookPARAM%thCond_soil)%dat,&
+    theta_sat => mpar_data%var(iLookPARAM%theta_sat)%dat,&
+    frac_sand => mpar_data%var(iLookPARAM%frac_sand)%dat,&
+    frac_silt => mpar_data%var(iLookPARAM%frac_silt)%dat,&
+    frac_clay => mpar_data%var(iLookPARAM%frac_clay)%dat, &
+    vGn_alpha => mpar_data%var(iLookPARAM%vGn_alpha)%dat,&
+    vGn_n => mpar_data%var(iLookPARAM%vGn_n)%dat,&
+    theta_res => mpar_data%var(iLookPARAM%theta_res)%dat)
     call update_diagnostics<<<blocks,threads>>>(nGRU,decisions%thCondSnow,decisions%thCondSoil,&
     computeVegFlux,canopyDepth,&
-    specificHeatVeg,maxMassVegetation,mpar_data%fixedThermalCond_snow_, &
-    mpar_data%soil_dens_intr_,mpar_data%thCond_soil_,mpar_data%theta_sat_,mpar_data%frac_sand_,mpar_data%frac_silt_,mpar_data%frac_clay_,&
-    indx_data%nSnow,indx_data%nSoil,indx_data%nLayers,indx_data%layerType,&
-    prog_data%scalarCanopyIce,prog_data%scalarCanopyLiq,&
-    prog_data%mLayerVolFracIce,prog_data%mLayerVolFracLiq,&
-    prog_data%mLayerHeight,prog_data%iLayerHeight,&
-    diag_data%scalarBulkVolHeatCapVeg, &
-    diag_data%mLayerVolHtCapBulk,diag_data%mLayerThermalC,diag_data%iLayerThermalC,diag_data%mLayerVolFracAir,&
-    prog_data%scalarSWE, prog_data%scalarSnowDepth, prog_data%scalarSfcMeltPond,&
-    prog_data%mLayerTemp,prog_data%mLayerDepth,mLayerVolFracIceInit,&
-    prog_data%scalarCanopyWat,prog_data%mLayerVolFracWat,&
-    diag_data%mLayerEnthTemp,prog_data%mLayerEnthalpy,&
-    mpar_data%soil_dens_intr_,mpar_data%vGn_alpha_,mpar_data%vGn_n_,mpar_data%theta_res_,diag_data%scalarVGn_m,&
-    prog_data%mLayerMatricHead,use_lookup,&
+    specificHeatVeg,maxMassVegetation,fixedThermalCond_snow, &
+    soil_dens_intr,thCond_soil,theta_sat,frac_sand,frac_silt,frac_clay,&
+    nSnow,nSoil,nLayers,indx_data%var(iLookINDEX%layerType)%dat,&
+    scalarCanopyIce,scalarCanopyLiq,&
+    prog_data%var(iLookPROG%mLayerVolFracIce)%dat,prog_data%var(iLookPROG%mLayerVolFracLiq)%dat,&
+    prog_data%var(iLookPROG%mLayerHeight)%dat,prog_data%var(iLookPROG%iLayerHeight)%dat,&
+    scalarBulkVolHeatCapVeg, &
+    diag_data%var(iLookDIAG%mLayerVolHtCapBulk)%dat,diag_data%var(iLookDIAG%mLayerThermalC)%dat,diag_data%var(iLookDIAG%iLayerThermalC)%dat,diag_data%var(iLookDIAG%mLayerVolFracAir)%dat,&
+    scalarSWE, scalarSnowDepth, scalarSfcMeltPond,&
+    prog_data%var(iLookPROG%mLayerTemp)%dat,prog_data%var(iLookPROG%mLayerDepth)%dat,mLayerVolFracIceInit,&
+    scalarCanopyWat,prog_data%var(iLookPROG%mLayerVolFracWat)%dat,&
+    diag_data%var(iLookDIAG%mLayerEnthTemp)%dat,prog_data%var(iLookPROG%mLayerEnthalpy)%dat,&
+    vGn_alpha,vGn_n,theta_res,diag_data%var(iLookDIAG%scalarVGn_m)%dat,&
+    prog_data%var(iLookPROG%mLayerMatricHead)%dat,use_lookup,&
     lookup_data%temperature,lookup_data%psiLiq_int,lookup_data%deriv2,&
     computeEnthalpy, enthalpyStateVec,&
-    diag_data%mLayerMatricHeadLiq,&
+    diag_data%var(iLookDIAG%mLayerMatricHeadLiq)%dat,&
     sumCanopySublimation, sumSnowSublimation, sumLatHeatCanopyEvap, sumSenHeatCanopy,&
-    flux_inner%data,&
+    flux_inner%dat,&
     innerEffRainfall,innerSoilCompress, &
     innerBalance,innerBalanceLayerNrg,innerBalanceLayerMass)
+    end associate
   err = cudaDeviceSynchronize()
 
 
@@ -742,11 +879,11 @@ flux_data%ixILayerLiqFluxSnow_start,flux_data%ixILayerLiqFluxSnow_end,flux_data%
   err = cudaDeviceSynchronize()
 
       call increment_sums_kernel<<<blocks,threads>>>(nGRU, &
-  flux_data%data, &
+  flux_data%dat, &
   sumCanopySublimation, sumSnowSublimation, &
   sumLatHeatCanopyEvap, sumSenHeatCanopy, &
-  flux_data%ixScalarCanopySublimation, flux_data%ixScalarSnowSublimation, &
-  flux_data%ixScalarLatHeatCanopyEvap, flux_data%ixScalarSenHeatCanopy, &
+  flux_data%var(iLookFLUX%ScalarCanopySublimation)%ixStart, flux_data%var(iLookFLUX%ScalarSnowSublimation)%ixStart, &
+  flux_data%var(iLookFLUX%ScalarLatHeatCanopyEvap)%ixStart, flux_data%var(iLookFLUX%ScalarSenHeatCanopy)%ixStart, &
   dt_sub)
   err = cudaDeviceSynchronize()
 
@@ -769,17 +906,32 @@ flux_data%ixILayerLiqFluxSnow_start,flux_data%ixILayerLiqFluxSnow_end,flux_data%
         ! NOTE: In the future this should be moved into the solver, makes a big difference
         ! --------------------------------------------------------------
         sublime: associate(&
-          mLayerMeltFreeze        => diag_data%mLayerMeltFreeze,           & ! melt-freeze in each snow and soil layer (kg m-3)
-          scalarCanopyLiq         => prog_data%scalarCanopyLiq,         & ! liquid water stored on the vegetation canopy (kg m-2)
-          scalarCanopyIce         => prog_data%scalarCanopyIce,         & ! ice          stored on the vegetation canopy (kg m-2)
-          scalarCanopyWat         => prog_data%scalarCanopyWat,         & ! canopy ice content (kg m-2)
-          mLayerVolFracIce        => prog_data%mLayerVolFracIce,           & ! volumetric fraction of ice in the snow+soil domain (-)
-          mLayerVolFracLiq        => prog_data%mLayerVolFracLiq,           & ! volumetric fraction of liquid water in the snow+soil domain (-)
-          mLayerVolFracWat        => prog_data%mLayerVolFracWat,           & ! volumetric fraction of total water (-)
-          mLayerDepth             => prog_data%mLayerDepth                 & ! depth of each snow+soil layer (m)
+          mLayerMeltFreeze        => diag_data%var(iLookDIAG%mLayerMeltFreeze)%dat,           & ! melt-freeze in each snow and soil layer (kg m-3)
+          scalarCanopyLiq         => prog_data%var(iLookPROG%scalarCanopyLiq)%dat(1,:),         & ! liquid water stored on the vegetation canopy (kg m-2)
+          scalarCanopyIce         => prog_data%var(iLookPROG%scalarCanopyIce)%dat(1,:),         & ! ice          stored on the vegetation canopy (kg m-2)
+          scalarCanopyWat         => prog_data%var(iLookPROG%scalarCanopyWat)%dat(1,:),         & ! canopy ice content (kg m-2)
+          mLayerVolFracIce        => prog_data%var(iLookPROG%mLayerVolFracIce)%dat,           & ! volumetric fraction of ice in the snow+soil domain (-)
+          mLayerVolFracLiq        => prog_data%var(iLookPROG%mLayerVolFracLiq)%dat,           & ! volumetric fraction of liquid water in the snow+soil domain (-)
+          mLayerVolFracWat        => prog_data%var(iLookPROG%mLayerVolFracWat)%dat,           & ! volumetric fraction of total water (-)
+          mLayerDepth             => prog_data%var(iLookPROG%mLayerDepth)%dat                 & ! depth of each snow+soil layer (m)
           ) ! associations to variables in data structures
 
-          call sublime_kernel<<<blocks,threads>>>(nGRU,indx_data%nSnow,indx_data%nLayers, &
+          associate(&
+            scalarCanopyTemp => prog_data%var(iLookPROG%scalarCanopyTemp)%dat(1,:), &
+            scalarCanopyEnthTemp => diag_data%var(iLookDIAG%scalarCanopyEnthTemp)%dat(1,:), &
+            scalarCanopyEnthalpy => prog_data%var(iLookPROG%scalarCanopyEnthalpy)%dat(1,:), &
+            scalarSnowDepth => prog_data%var(iLookPROG%scalarSnowDepth)%dat(1,:), &
+            scalarSWE => prog_data%var(iLookPROG%scalarSWE)%dat(1,:), &
+            scalarSfcMeltPond => prog_data%var(iLookPROG%scalarSfcMeltPond)%dat(1,:), &
+  nLayers => indx_data%var(iLookINDEX%nLayers)%dat(1,:), &
+  nSnow => indx_data%var(iLookINDEX%nSnow)%dat(1,:), &
+  grainGrowthRate => mpar_data%var(iLookPARAM%grainGrowthRate)%dat(1,:), &
+    densScalGrowth => mpar_data%var(iLookPARAM%densScalGrowth)%dat(1,:),&
+    tempScalGrowth => mpar_data%var(iLookPARAM%tempScalGrowth)%dat(1,:), &
+  densScalOvrbdn => mpar_data%var(iLookPARAM%densScalOvrbdn)%dat(1,:), &
+  tempScalOvrbdn => mpar_data%var(iLookPARAM%tempScalOvrbdn)%dat(1,:),&
+  baseViscosity => mpar_data%var(iLookPARAM%baseViscosity)%dat(1,:))
+          call sublime_kernel<<<blocks,threads>>>(nGRU,nSnow,nLayers, &
   mLayerMeltFreeze, mLayerVolFracIce, mLayerVolFracIceInit, &
   computeVegFlux, computeEnthalpy,enthalpyStateVec,&
   scalarCanopyIce, sumCanopySublimation, scalarCanopyLiq, &
@@ -788,17 +940,18 @@ flux_data%ixILayerLiqFluxSnow_start,flux_data%ixILayerLiqFluxSnow_end,flux_data%
   scalarCanopyWat, canopyDepth, &
   specificHeatVeg, maxMassVegetation, &
   whole_step, snowfrz_scale, &
-  prog_data%scalarCanopyTemp, diag_data%scalarCanopyEnthTemp,prog_data%scalarCanopyEnthalpy, &
+  scalarCanopyTemp, scalarCanopyEnthTemp,scalarCanopyEnthalpy, &
   sumSnowSublimation, &
-  mLayerVolFracLiq, prog_data%mLayerTemp, &
-  mpar_data%densScalGrowth_,mpar_data%tempScalGrowth_, &
-  mpar_data%grainGrowthRate_,mpar_data%densScalOvrbdn_, &
-  mpar_data%tempScalOvrbdn_,mpar_data%baseViscosity_,mLayerDepth,&
-  tooMuchSublim_d,prog_data%mLayerHeight,prog_data%iLayerHeight,indx_data%layerType, &
-  prog_data%scalarSnowDepth, prog_data%scalarSWE, &
-  prog_data%mLayerEnthalpy, diag_data%mLayerEnthTemp, &
-  sfcMeltPond, prog_data%scalarSfcMeltPond, &
+  mLayerVolFracLiq, prog_data%var(iLookPROG%mLayerTemp)%dat, &
+  densScalGrowth,tempScalGrowth, &
+  grainGrowthRate,densScalOvrbdn, &
+  tempScalOvrbdn,baseViscosity,mLayerDepth,&
+  tooMuchSublim_d,prog_data%var(iLookPROG%mLayerHeight)%dat,prog_data%var(iLookPROG%iLayerHeight)%dat,indx_data%var(iLookINDEX%layerType)%dat, &
+  scalarSnowDepth, scalarSWE, &
+  prog_data%var(iLookPROG%mLayerEnthalpy)%dat, diag_data%var(iLookDIAG%mLayerEnthTemp)%dat, &
+  sfcMeltPond, scalarSfcMeltPond, &
   mLayerVolFracWat)
+  end associate
 
           ! deallocate(mLayerVolFracIceInit)
 
@@ -846,19 +999,31 @@ flux_data%ixILayerLiqFluxSnow_start,flux_data%ixILayerLiqFluxSnow_end,flux_data%
 
       ! increment mean fluxes, soil compression, and effective rainfall, reset on whole_step
       dt_wght = dt_sub/whole_step ! define weight applied to each sub-step
+      associate(&
+        balanceCasNrg => diag_data%var(iLookDIAG%balanceCasNrg)%dat(1,:), &
+        balanceVegNrg => diag_data%var(iLookDIAG%balanceVegNrg)%dat(1,:), &
+        balanceVegMass => diag_data%var(iLookDIAG%balanceVegMass)%dat(1,:), &
+        balanceAqMass => diag_data%var(iLookDIAG%balanceAqMass)%dat(1,:), &
+        balanceSnowNrg => diag_data%var(iLookDIAG%balanceSnowNrg)%dat(1,:), &
+        balanceSnowMass => diag_data%var(iLookDIAG%balanceSnowMass)%dat(1,:), &
+        balanceSoilNrg => diag_data%var(iLookDIAG%balanceSoilNrg)%dat(1,:),&
+        balanceSoilMass => diag_data%var(iLookDIAG%balanceSoilMass)%dat(1,:), &
+  nLayers => indx_data%var(iLookINDEX%nLayers)%dat(1,:), &
+  nSnow => indx_data%var(iLookINDEX%nSnow)%dat(1,:))
       call increment_means_kernel<<<blocks,threads>>>(nGRU, &
-      flux_inner%data, flux_data%data,&
-      innerSoilCompress,diag_data%mLayerCompress,&
-      indx_data%nSnow,flux_data%numScalarFluxData,dt_wght,&
-      innerEffRainfall,flux_data%ixScalarThroughfallRain,flux_data%ixScalarCanopyLiqDrainage, &
+      flux_inner%dat, flux_data%dat,&
+      innerSoilCompress,diag_data%var(iLookDIAG%mLayerCompress)%dat,&
+      nSnow,flux_data%numScalarData,dt_wght,&
+      innerEffRainfall,flux_data%var(iLookFLUX%ScalarThroughfallRain)%ixStart,flux_data%var(iLookFLUX%ScalarCanopyLiqDrainage)%ixStart, &
   innerBalance, innerBalanceLayerMass, innerBalanceLayerNrg, &
   computeVegFlux, bal_veg, &
-  diag_data%balanceCasNrg, diag_data%balanceVegNrg, diag_data%balanceVegMass, canopyDepth, diag_data%balanceAqMass, &
-  diag_data%balanceLayerMass, diag_data%balanceLayerNrg, &
-  prog_data%mLayerDepth, indx_data%layerType, &
-  diag_data%balanceSnowNrg, diag_data%balanceSnowMass, diag_data%balanceSoilNrg,diag_data%balanceSoilMass, &
+  balanceCasNrg, balanceVegNrg, balanceVegMass, canopyDepth, balanceAqMass, &
+  diag_data%var(iLookDIAG%balanceLayerMass)%dat, diag_data%var(iLookDIAG%balanceLayerNrg)%dat, &
+  prog_data%var(iLookPROG%mLayerDepth)%dat, indx_data%var(iLookINDEX%layerType)%dat, &
+  balanceSnowNrg, balanceSnowMass, balanceSoilNrg,balanceSoilMass, &
   bal_soil, bal_snow, bal_aq, &
-  indx_data%nLayers, decisions%groundwatr)
+  nLayers, decisions%groundwatr)
+  end associate
   err = cudaDeviceSynchronize()
 
       if(do_outer)then
@@ -877,18 +1042,29 @@ flux_data%ixILayerLiqFluxSnow_start,flux_data%ixILayerLiqFluxSnow_end,flux_data%
         dt_solvInner = 0._rkind
 
         dt_wght = whole_step/data_step ! define weight applied to each sub-step
-        call mean_inner_step_kernel<<<blocks,threads>>>(nGRU,flux_mean%data,flux_inner%data, &
-  meanBalance, innerBalance, flux_inner%numScalarFluxData, dt_wght, &
-  meanCanopySublimation, sumCanopySublimation, flux_mean%ixScalarCanopySublimation,&
-  meanLatHeatCanopyEvap, sumLatHeatCanopyEvap, flux_mean%ixScalarLatHeatCanopyEvap,&
-  meanSenHeatCanopy, sumSenHeatCanopy, flux_mean%ixScalarSenHeatCanopy, &
+        associate(&
+          balanceSnowNrg => diag_data%var(iLookDIAG%balanceSnowNrg)%dat(1,:), &
+          balanceSnowMass => diag_data%var(iLookDIAG%balanceSnowMass)%dat(1,:), &
+          balanceSoilNrg => diag_data%var(iLookDIAG%balanceSoilNrg)%dat(1,:), &
+          balanceSoilMass => diag_data%var(iLookDIAG%balanceSoilMass)%dat(1,:))
+        call mean_inner_step_kernel<<<blocks,threads>>>(nGRU,flux_mean%dat,flux_inner%dat, &
+  meanBalance, innerBalance, flux_inner%numScalarData, dt_wght, &
+  meanCanopySublimation, sumCanopySublimation, flux_mean%var(iLookFLUX%ScalarCanopySublimation)%ixStart,&
+  meanLatHeatCanopyEvap, sumLatHeatCanopyEvap, flux_mean%var(iLookFLUX%ScalarLatHeatCanopyEvap)%ixStart,&
+  meanSenHeatCanopy, sumSenHeatCanopy, flux_mean%var(iLookFLUX%ScalarSenHeatCanopy)%ixStart, &
   meanSoilCompress, innerSoilCompress, &
-  diag_data%balanceSnowNrg, diag_data%balanceSnowMass, diag_data%balanceSoilNrg, diag_data%balanceSoilMass, &
+  balanceSnowNrg, balanceSnowMass, balanceSoilNrg, balanceSoilMass, &
   effRainfall, innerEffRainfall,data_step)
+  end associate
   err = cudaDeviceSynchronize()
 
         ! add mean step size for the data_step to the total step size sum
-        diag_data%meanStepSize =  diag_data%meanStepSize + sumStepSize
+  associate(meanStepSize => diag_data%var(iLookDIAG%meanStepSize)%dat(1,:))
+    !$cuf kernel do(1) <<<*,*>>>
+    do iGRU=1,nGRU
+        meanStepSize(iGRU) =  meanStepSize(iGRU) + sumStepSize
+    end do
+    end associate
       endif
 
       ! save the time step to initialize the subsequent step
@@ -908,45 +1084,78 @@ flux_data%ixILayerLiqFluxSnow_start,flux_data%ixILayerLiqFluxSnow_end,flux_data%
       ! adjust length of the sub-step (make sure that we don't exceed the step)
       dt_sub = min(data_step - dt_solv, dt_sub)
     end do  substeps ! (sub-step loop)
-
-    diag_data%meanStepSize = diag_data%meanStepSize/nsub_success
-
-    call finalize_coupled_em<<<blocks,threads>>>(nGRU,diag_data%scalarSnowfallTemp, diag_data%scalarNewSnowDensity, &
-  flux_data%data,flux_data%ixScalarThroughfallSnow,flux_data%ixScalarCanopySnowUnloading,&
-  prog_data%scalarSWE,prog_data%scalarSnowDepth,&
-  prog_data%mLayerTemp,prog_data%mLayerDepth,&
-  prog_data%mLayerVolFracIce,prog_data%mLayerVolFracLiq,&
-  data_step,indx_data%nSnow,snowfrz_scale,&
-  prog_data%mLayerVolFracWat,diag_data%mLayerEnthTemp,prog_data%mLayerEnthalpy,&
+  associate(meanStepSize => diag_data%var(iLookDIAG%meanStepSize)%dat(1,:))
+!$cuf kernel do(1) <<<*,*>>>
+    do iGRU=1,nGRU
+    meanStepSize(iGRU) = meanStepSize(iGRU)/nsub_success
+    end do
+end associate
+    associate(&
+      scalarSWE => prog_data%var(iLookPROG%scalarSWE)%dat(1,:),&
+      scalarSnowDepth => prog_data%var(iLookPROG%scalarSnowDepth)%dat(1,:),&
+      scalarSfcMeltPond => prog_data%var(iLookPROG%scalarSfcMeltPond)%dat(1,:), &
+      scalarCanopyWat => prog_data%var(iLookPROG%scalarCanopyWat)%dat(1,:), &
+      scalarAquiferStorage => prog_data%var(iLookPROG%scalarAquiferStorage)%dat(1,:), &
+      scalarCanopyEnthalpy => prog_data%var(iLookPROG%scalarCanopyEnthalpy)%dat(1,:), &
+      scalarCanopyIce => prog_data%var(iLookPROG%scalarCanopyIce)%dat(1,:), &
+      scalarSurfaceTemp => prog_data%var(iLookPROG%scalarSurfaceTemp)%dat(1,:), &
+      scalarSnowfallTemp => diag_data%var(iLookDIAG%scalarSnowfallTemp)%dat(1,:), &
+      scalarNewSnowDensity => diag_data%var(iLookDIAG%scalarNewSnowDensity)%dat(1,:), &
+      scalarSoilCompress => diag_data%var(iLookDIAG%scalarSoilCompress)%dat(1,:), &
+      scalarTotalSoilLiq => diag_data%var(iLookDIAG%scalarTotalSoilLiq)%dat(1,:),&
+      scalarTotalSoilIce => diag_data%var(iLookDIAG%scalarTotalSoilIce)%dat(1,:),&
+      scalarTotalSoilWat => diag_data%var(iLookDIAG%scalarTotalSoilWat)%dat(1,:), &
+      scalarCanopyEnthTemp => diag_data%var(iLookDIAG%scalarCanopyEnthTemp)%dat(1,:), &
+      scalarTotalSoilEnthalpy => diag_data%var(iLookDIAG%scalarTotalSoilEnthalpy)%dat(1,:),&
+      scalarTotalSnowEnthalpy => diag_data%var(iLookDIAG%scalarTotalSnowEnthalpy)%dat(1,:), &
+        balanceCasNrg => diag_data%var(iLookDIAG%balanceCasNrg)%dat(1,:), &
+        balanceVegNrg => diag_data%var(iLookDIAG%balanceVegNrg)%dat(1,:),&
+        balanceVegMass => diag_data%var(iLookDIAG%balanceVegMass)%dat(1,:),&
+        balanceAqMass => diag_data%var(iLookDIAG%balanceAqMass)%dat(1,:),&
+  balanceSnowNrg => diag_data%var(iLookDIAG%balanceSnowNrg)%dat(1,:), &
+  balanceSoilNrg => diag_data%var(iLookDIAG%balanceSoilNrg)%dat(1,:),&
+  balanceSnowMass => diag_data%var(iLookDIAG%balanceSnowMass)%dat(1,:),&
+  balanceSoilMass => diag_data%var(iLookDIAG%balanceSoilMass)%dat(1,:), &
+  nLayers => indx_data%var(iLookINDEX%nLayers)%dat(1,:), &
+  nSnow => indx_data%var(iLookINDEX%nSnow)%dat(1,:), &
+  nSoil => indx_data%var(iLookINDEX%nSoil)%dat(1,:))
+    call finalize_coupled_em<<<blocks,threads>>>(nGRU,scalarSnowfallTemp, scalarNewSnowDensity, &
+  flux_data%dat,flux_data%var(iLookFLUX%scalarThroughfallSnow)%ixStart,flux_data%var(iLookFLUX%scalarCanopySnowUnloading)%ixStart,&
+  scalarSWE,scalarSnowDepth,&
+  prog_data%var(iLookPROG%mLayerTemp)%dat,prog_data%var(iLookPROG%mLayerDepth)%dat,&
+  prog_data%var(iLookPROG%mLayerVolFracIce)%dat,prog_data%var(iLookPROG%mLayerVolFracLiq)%dat,&
+  data_step,nSnow,snowfrz_scale,&
+  prog_data%var(iLookPROG%mLayerVolFracWat)%dat,diag_data%var(iLookDIAG%mLayerEnthTemp)%dat,prog_data%var(iLookPROG%mLayerEnthalpy)%dat,&
   computeEnthalpy,enthalpyStateVec,&
-  indx_data%nLayers,indx_data%layerType,indx_data%nSoil,&
-  prog_data%mLayerHeight,prog_data%iLayerHeight,&
-  flux_data%data,flux_data%numScalarFluxData,&
-  diag_data%mLayerCompress,meanSoilCompress,diag_data%scalarSoilCompress,&
-  prog_data%scalarSfcMeltPond,sfcMeltPond,&
+  nLayers,indx_data%var(iLookINDEX%layerType)%dat,nSoil,&
+  prog_data%var(iLookPROG%mLayerHeight)%dat,prog_data%var(iLookPROG%iLayerHeight)%dat,&
+  flux_data%dat,flux_data%numScalarData,&
+  diag_data%var(iLookDIAG%mLayerCompress)%dat,meanSoilCompress,scalarSoilCompress,&
+  scalarSfcMeltPond,sfcMeltPond,&
   meanBalance,&
-  diag_data%balanceCasNrg,diag_data%balanceVegNrg,diag_data%balanceVegMass,diag_data%balanceAqMass,&
-  diag_data%balanceSnowNrg,diag_data%balanceSoilNrg,diag_data%balanceSnowMass,diag_data%balanceSoilMass, &
+  balanceCasNrg,balanceVegNrg,balanceVegMass,balanceAqMass,&
+  balanceSnowNrg,balanceSoilNrg,balanceSnowMass,balanceSoilMass, &
   bal_veg,bal_soil,bal_snow,bal_aq,&
   computeVegFlux,&
-  scalarCanopyWatBalError,prog_data%scalarCanopyWat,balanceCanopyWater0,&
-  flux_data%ixScalarSnowfall,flux_mean%ixScalarThroughfallSnow,flux_mean%ixScalarRainfall,flux_mean%ixScalarThroughfallRain,&
-  flux_mean%ixScalarCanopySnowUnloading,flux_mean%ixScalarCanopyLiqDrainage,flux_mean%ixScalarCanopySublimation,flux_mean%ixScalarCanopyEvaporation,&
+  scalarCanopyWatBalError,scalarCanopyWat,balanceCanopyWater0,&
+  flux_data%var(iLookFLUX%ScalarSnowfall)%ixStart,flux_mean%var(iLookFLUX%ScalarThroughfallSnow)%ixStart,flux_mean%var(iLookFLUX%ScalarRainfall)%ixStart,flux_mean%var(iLookFLUX%ScalarThroughfallRain)%ixStart,&
+  flux_mean%var(iLookFLUX%ScalarCanopySnowUnloading)%ixStart,flux_mean%var(iLookFLUX%ScalarCanopyLiqDrainage)%ixStart,flux_mean%var(iLookFLUX%ScalarCanopySublimation)%ixStart,flux_mean%var(iLookFLUX%ScalarCanopyEvaporation)%ixStart,&
   effSnowfall,delSWE,oldSWE,&
   massBalance,effRainfall,&
-  flux_mean%ixScalarSnowSublimation,flux_mean%ixScalarSnowDrainage,&
-  diag_data%scalarTotalSoilLiq,diag_data%scalarTotalSoilIce,diag_data%scalarTotalSoilWat,&
-  balanceAquifer1,prog_data%scalarAquiferStorage,&
-  balanceSoilInflux,flux_mean%ixScalarInfiltration,&
-  balanceSoilBaseflow,flux_mean%ixScalarSoilBaseflow,&
-  balanceSoilDrainage,flux_mean%ixscalarSoilDrainage, &
-  balanceSoilET,flux_mean%ixScalarCanopyTranspiration,flux_mean%ixScalarGroundEvaporation, &
+  flux_mean%var(iLookFLUX%ScalarSnowSublimation)%ixStart,flux_mean%var(iLookFLUX%ScalarSnowDrainage)%ixStart,&
+  scalarTotalSoilLiq,scalarTotalSoilIce,scalarTotalSoilWat,&
+  balanceAquifer1,scalarAquiferStorage,&
+  balanceSoilInflux,flux_mean%var(iLookFLUX%ScalarInfiltration)%ixStart,&
+  balanceSoilBaseflow,flux_mean%var(iLookFLUX%ScalarSoilBaseflow)%ixStart,&
+  balanceSoilDrainage,flux_mean%var(iLookFLUX%scalarSoilDrainage)%ixStart, &
+  balanceSoilET,flux_mean%var(iLookFLUX%ScalarCanopyTranspiration)%ixStart,flux_mean%var(iLookFLUX%ScalarGroundEvaporation)%ixStart, &
   balanceSoilCompress, &
   scalarSoilWatBalError,balanceSoilWater0,&
-  prog_data%scalarCanopyEnthalpy,diag_data%scalarCanopyEnthTemp,canopyDepth,&
-  indx_data%ixDomainType,indx_data%ixControlVolume,indx_data%ixStateType,&
-  prog_data%scalarCanopyIce,diag_data%scalarTotalSoilEnthalpy,diag_data%scalarTotalSnowEnthalpy,&
-  prog_data%scalarSurfaceTemp)
+  scalarCanopyEnthalpy,scalarCanopyEnthTemp,canopyDepth,&
+  indx_data%var(iLookINDEX%ixDomainType)%dat,indx_data%var(iLookINDEX%ixControlVolume)%dat,indx_data%var(iLookINDEX%ixStateType)%dat,&
+  scalarCanopyIce,scalarTotalSoilEnthalpy,scalarTotalSnowEnthalpy,&
+  scalarSurfaceTemp)
+  end associate
   
   err = cudaDeviceSynchronize()
 
@@ -969,7 +1178,7 @@ tooMuchSublim = tooMuchSublim_d(1)
   elapsed_time = REAL(i_end - i_start) / REAL(count_rate)
 
   ! get the elapsed time
-  diag_data%wallClockTime = elapsed_time
+  diag_data%var(iLookDIAG%wallClockTime)%dat = elapsed_time
   call deallocate_device_indx_data(indx_temp)
   call deallocate_device_indx_data(indx_temp0)
   call deallocate_device_prog_data(prog_temp)
@@ -989,24 +1198,24 @@ contains
   sumStepSize=0._rkind            ! sum solution step for the data step
 
   ! get initial value of nLayers
-  nSnow = maxval(indx_data%nSnow)
+  ! nSnow = maxval(indx_data%nSnow)
   nSnow = maxSnowLayers
-  nSoil = indx_data%nSoil
+  nSoil = maxval(indx_data%var(iLookINDEX%nSoil)%dat)
   nLayers = nSnow + nSoil
 
   ! allocate and initialize using the initial value of nLayers
   allocate(innerBalanceLayerMass(nSoil+maxSnowLayers+1,nGRU)); innerBalanceLayerMass = 0._rkind ! mean total balance of mass in layers
   allocate(innerBalanceLayerNrg(nSoil+maxSnowLayers+1,nGRU));  innerBalanceLayerNrg = 0._rkind ! mean total balance of energy in layers
-  allocate(mLayerVolFracIceInit(nSoil+maxSnowLayers+1,nGRU));  mLayerVolFracIceInit = prog_data%mLayerVolFracIce ! volume fraction of water ice
+  allocate(mLayerVolFracIceInit(nSoil+maxSnowLayers+1,nGRU));  mLayerVolFracIceInit = prog_data%var(iLookPROG%mLayerVolFracIce)%dat ! volume fraction of water ice
 
    ! initialize the numerix tracking variables
-  indx_data%numberFluxCalc        = 0  ! number of flux calculations                     (-)
-  indx_data%numberStateSplit      = 0  ! number of state splitting solutions             (-)
-  indx_data%numberDomainSplitNrg  = 0  ! number of domain splitting solutions for energy (-)
-  indx_data%numberDomainSplitMass = 0  ! number of domain splitting solutions for mass   (-)
-  indx_data%numberScalarSolutions = 0  ! number of scalar solutions                      (-)
+  indx_data%var(iLookINDEX%numberFluxCalc)%dat        = 0  ! number of flux calculations                     (-)
+  indx_data%var(iLookINDEX%numberStateSplit)%dat      = 0  ! number of state splitting solutions             (-)
+  indx_data%var(iLookINDEX%numberDomainSplitNrg)%dat  = 0  ! number of domain splitting solutions for energy (-)
+  indx_data%var(iLookINDEX%numberDomainSplitMass)%dat = 0  ! number of domain splitting solutions for mass   (-)
+  indx_data%var(iLookINDEX%numberScalarSolutions)%dat = 0  ! number of scalar solutions                      (-)
 
-  diag_data%meanStepSize = 0._rkind ! mean step size over data_step
+  diag_data%var(iLookDIAG%meanStepSize)%dat = 0._rkind ! mean step size over data_step
 
   ! Need mean soil compression for balance checks but it is not in flux structure so handle differently 
   !  This will be a problem if nSoil changes (currently not possible)-- then might need to not keep the average
@@ -1174,7 +1383,7 @@ attributes(global) subroutine initialize_coupled_em_kernel(nGRU,flux_data,scalar
   integer(i4b),intent(in),value :: scalarSnowfall,scalarWindspdCanopyTop
   integer(i4b),intent(in),value :: scalarThroughfallSnow,scalarCanopySnowUnloading
   integer(i4b),intent(inout) :: nSnow(:),nLayers(:)
-  integer(i4b),intent(in),value :: nSoil
+  integer(i4b),intent(in) :: nSoil(:)
   integer(i4b),intent(in) :: ix_canopySrad
   integer(i4b),intent(in) :: vegTypeIndex(:)
   real(rkind),intent(inout) :: scalarSWE(:),scalarSnowDepth(:)
@@ -1257,7 +1466,7 @@ attributes(global) subroutine initialize_coupled_em_kernel(nGRU,flux_data,scalar
   scalarNewSnowDensity(iGRU),scalarCanairTemp(iGRU),&
   flux_data(scalarSnowfall,iGRU),flux_data(scalarWindspdCanopyTop,iGRU),&
   flux_data(scalarThroughfallSnow,iGRU),flux_data(scalarCanopySnowUnloading,iGRU),&
-  nSnow(iGRU),nSoil,nLayers(iGRU),&
+  nSnow(iGRU),nSoil(iGRU),nLayers(iGRU),&
   ix_canopySrad,vegTypeIndex(iGRU),&
   scalarSWE(iGRU),scalarSnowDepth(iGRU),&
   mLayerVolFracLiq(:,iGRU),spectralSnowAlbedoDiffuse(:,iGRU),&
@@ -1378,7 +1587,7 @@ attributes(device) subroutine initialize_coupled_em_device(scalarThroughfallRain
   sfcMeltPond, meanCanopySublimation,meanLatHeatCanopyEvap,meanSenHeatCanopy,&
   effRainfall,meanSoilCompress,meanBalance,modifiedLayers)
   USE tempAdjust_module,only:tempAdjust             ! adjust snow temperature associated with new snowfall
-  use enthalpyTemp_module,only:T2enthTemp_veg
+  use convertEnthalpyTemp_module,only:T2enthTemp_veg
   USE canopySnow_module,only:canopySnow             ! compute interception and unloading of snow from the vegetation canopy
   USE vegSWavRad_module,only:vegSWavRad             ! compute canopy sw radiation fluxes
   USE snowAlbedo_module,only:snowAlbedo             ! compute snow albedo
@@ -1473,6 +1682,7 @@ attributes(device) subroutine initialize_coupled_em_device(scalarThroughfallRain
   real(rkind),parameter                :: varNotUsed1=-9999._rkind ! variables used to calculate derivatives (not needed here)
   real(rkind),parameter                :: varNotUsed2=-9999._rkind ! variables used to calculate derivatives (not needed here)
   integer(i4b) :: iGRU
+  integer(i4b) :: status
   iGRU = get_iGRU()
   ! initialize variables
   innerEffRainfall=0._rkind       ! inner step average effective rainfall into snow (kg m-2 s-1) 
@@ -1750,7 +1960,7 @@ attributes(device) subroutine initialize_coupled_em_device(scalarThroughfallRain
                     scalarThroughfallSnow, &
                     scalarCanopySnowUnloading, &
                     ! output: error control
-                    err)                  ! intent(out): error control
+                    err,status)                  ! intent(out): error control
     ! if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; end if
 
 
@@ -1860,7 +2070,7 @@ attributes(global) subroutine finalize_coupled_em(nGRU,scalarSnowfallTemp, scala
   real(rkind),intent(inout) :: mLayerVolFracWat(:,:),mLayerEnthTemp(:,:),mLayerEnthalpy(:,:)
   logical(lgt),intent(in) :: computeEnthalpy,enthalpyStateVec
   integer(i4b),intent(inout) :: nLayers(:),layerType(:,:)
-  integer(i4b),intent(in),value :: nSoil
+  integer(i4b),intent(in) :: nSoil(:)
   real(rkind),intent(inout) :: mLayerHeight(0:,:), iLayerHeight(0:,:)
   real(rkind),intent(inout) :: flux_mean(:,:)
   integer(i4b),intent(in),value :: numScalarFluxData
@@ -1906,7 +2116,7 @@ real(rkind),intent(inout) :: scalarSfcMeltPond(:),sfcMeltPond(:)
   data_step,nSnow(iGRU),snowfrz_scale(iGRU),&
   mLayerVolFracWat(:,iGRU),mLayerEnthTemp(:,iGRU),mLayerEnthalpy(:,iGRU),&
   computeEnthalpy,enthalpyStateVec,&
-  nLayers(iGRU),layerType(:,iGRU),nSoil,&
+  nLayers(iGRU),layerType(:,iGRU),nSoil(iGRU),&
   mLayerHeight(:,iGRU),iLayerHeight(:,iGRU),&
   flux_data(:,iGRU),flux_mean(:,iGRU),numScalarFluxData,&
   mLayerCompress(:,iGRU),meanSoilCompress(:,iGRU),scalarSoilCompress(iGRU),&
@@ -1973,9 +2183,9 @@ attributes(device) subroutine finalize_coupled_em_device(scalarSnowfallTemp, sca
   scalarCanopyIce,scalarTotalSoilEnthalpy,scalarTotalSnowEnthalpy,&
   scalarSurfaceTemp)
   USE volicePack_module,only:newsnwfall             ! compute change in the top snow layer due to throughfall and unloading
-  USE enthalpyTemp_module,only:T2enthTemp_snow      ! convert temperature to enthalpy for snow
+  USE convertEnthalpyTemp_module,only:T2enthTemp_snow      ! convert temperature to enthalpy for snow
   USE var_derive_module,only:calcHeight_d             ! module to calculate height at layer interfaces and layer mid-point
-  use enthalpyTemp_module,only:enthTemp_or_enthalpy
+  use convertEnthalpyTemp_module,only:enthTemp_or_enthalpy
 
   real(rkind),intent(inout) :: scalarSnowfallTemp, scalarNewSnowDensity
   real(rkind),intent(inout) :: scalarThroughfallSnow,scalarCanopySnowUnloading
@@ -2319,7 +2529,7 @@ attributes(global) subroutine update_diagnostics(nGRU,ixThCondSnow,ixThCondSoil,
     mLayerTemp,mLayerDepth,mLayerVolFracIceInit,&
     scalarCanopyWat,mLayerVolFracWat,&
     mLayerEnthTemp,mLayerEnthalpy,&
-    soil_dens_intr,vGn_alpha,vGn_n,theta_res,vGn_m,&
+    vGn_alpha,vGn_n,theta_res,vGn_m,&
     mLayerMatricHead,use_lookup,&
     temperature,psiLiq_int,deriv2,&
     computeEnthalpy, enthalpyStateVec,&
@@ -2335,7 +2545,7 @@ attributes(global) subroutine update_diagnostics(nGRU,ixThCondSnow,ixThCondSoil,
  real(rkind),intent(in) :: specificHeatVeg(:),maxMassVegetation(:),fixedThermalCond_snow(:)
  real(rkind),intent(in) :: iden_soil(:,:),thCond_soil(:,:),theta_sat(:,:),frac_sand(:,:),frac_silt(:,:),frac_clay(:,:)
  integer(i4b),intent(in) :: nSnow(:),nLayers(:)
- integer(i4b),intent(in),value :: nSoil
+ integer(i4b),intent(in) :: nSoil(:)
  integer(i4b),intent(in) :: layerType(:,:)
  real(rkind),intent(in) :: scalarCanopyIce(:),scalarCanopyLiquid(:)
  real(rkind),intent(in) :: mLayerVolFracIce(:,:), mLayerVolFracLiq(:,:)
@@ -2350,7 +2560,7 @@ attributes(global) subroutine update_diagnostics(nGRU,ixThCondSnow,ixThCondSoil,
  real(rkind),intent(inout) :: mLayerVolFracIceInit(:,:)
  real(rkind),intent(inout) :: scalarCanopyWat(:), mLayerVolFracWat(:,:)
  real(rkind),intent(inout) :: mLayerEnthTemp(:,:), mLayerEnthalpy(:,:)
- real(rkind),intent(in) :: soil_dens_intr(:,:), vGn_alpha(:,:), vGn_n(:,:),theta_res(:,:), vGn_m(:,:)
+ real(rkind),intent(in) :: vGn_alpha(:,:), vGn_n(:,:),theta_res(:,:), vGn_m(:,:)
  real(rkind),intent(inout) :: mLayerMatricHead(:,:)
  logical(lgt),intent(in) :: use_lookup
  real(rkind),intent(in) :: temperature(:,:,:),psiLiq_int(:,:,:),deriv2(:,:,:)
@@ -2369,7 +2579,7 @@ attributes(global) subroutine update_diagnostics(nGRU,ixThCondSnow,ixThCondSoil,
     computeVegFlux(iGRU),canopyDepth(iGRU),&
     specificHeatVeg(iGRU),maxMassVegetation(iGRU),fixedThermalCond_snow(iGRU), &
     iden_soil(:,iGRU),thCond_soil(:,iGRU),theta_sat(:,iGRU),frac_sand(:,iGRU),frac_silt(:,iGRU),frac_clay(:,iGRU),&
-    nSnow(iGRU),nSoil,nLayers(iGRU),layerType(:,iGRU),&
+    nSnow(iGRU),nSoil(iGRU),nLayers(iGRU),layerType(:,iGRU),&
     scalarCanopyIce(iGRU),scalarCanopyLiquid(iGRU),&
     mLayerVolFracIce(:,iGRU),mLayerVolFracLiq(:,iGRU),&
     mLayerHeight(:,iGRU),iLayerHeight(:,iGRU),&
@@ -2379,7 +2589,7 @@ attributes(global) subroutine update_diagnostics(nGRU,ixThCondSnow,ixThCondSoil,
     mLayerTemp(:,iGRU),mLayerDepth(:,iGRU),mLayerVolFracIceInit(:,iGRU),&
     scalarCanopyWat(iGRU),mLayerVolFracWat(:,iGRU),&
     mLayerEnthTemp(:,iGRU),mLayerEnthalpy(:,iGRU),&
-    soil_dens_intr(:,iGRU),vGn_alpha(:,iGRU),vGn_n(:,iGRU),theta_res(:,iGRU),vGn_m(:,iGRU),&
+    vGn_alpha(:,iGRU),vGn_n(:,iGRU),theta_res(:,iGRU),vGn_m(:,iGRU),&
     mLayerMatricHead(:,iGRU),use_lookup,&
     temperature(:,:,iGRU),psiLiq_int(:,:,iGRU),deriv2(:,:,iGRU),&
     computeEnthalpy, enthalpyStateVec,&
@@ -2404,7 +2614,7 @@ attributes(device) subroutine update_diagnostics_device(ixThCondSnow,ixThCondSoi
     mLayerTemp,mLayerDepth,mLayerVolFracIceInit,&
     scalarCanopyWat,mLayerVolFracWat,&
     mLayerEnthTemp,mLayerEnthalpy,&
-    soil_dens_intr,vGn_alpha,vGn_n,theta_res,vGn_m,&
+    vGn_alpha,vGn_n,theta_res,vGn_m,&
     mLayerMatricHead,use_lookup,&
     temperature,psiLiq_int,deriv2,&
     computeEnthalpy, enthalpyStateVec,&
@@ -2414,7 +2624,7 @@ attributes(device) subroutine update_diagnostics_device(ixThCondSnow,ixThCondSoi
     innerEffRainfall,innerSoilCompress,&
     innerBalance,innerBalanceLayerNrg,innerBalanceLayerMass)
   use diagn_evar_module,only:diagn_evar
-  use enthalpyTemp_module,only:T2enthTemp_soil
+  use convertEnthalpyTemp_module,only:T2enthTemp_soil
   USE soil_utils_module,only:liquidHead             ! compute the liquid water matric potential
 
    integer(i4b),intent(in) :: ixThCondSnow,ixThCondSoil
@@ -2437,7 +2647,7 @@ attributes(device) subroutine update_diagnostics_device(ixThCondSnow,ixThCondSoi
  real(rkind),intent(inout) :: mLayerVolFracIceInit(:)
  real(rkind),intent(inout) :: scalarCanopyWat, mLayerVolFracWat(:)
  real(rkind),intent(inout) :: mLayerEnthTemp(:), mLayerEnthalpy(:)
- real(rkind),intent(in) :: soil_dens_intr(:), vGn_alpha(:), vGn_n(:),theta_res(:), vGn_m(:)
+ real(rkind),intent(in) :: vGn_alpha(:), vGn_n(:),theta_res(:), vGn_m(:)
  real(rkind),intent(inout) :: mLayerMatricHead(:)
  logical(lgt),intent(in) :: use_lookup
  real(rkind),intent(in) :: temperature(:,:),psiLiq_int(:,:),deriv2(:,:)
@@ -2502,7 +2712,7 @@ attributes(device) subroutine update_diagnostics_device(ixThCondSnow,ixThCondSoi
   if( (enthalpyStateVec .or. computeEnthalpy) .and. nSnow==0 .and. scalarSWE>0._rkind )then
     call T2enthTemp_soil(&
               use_lookup,                                               & ! intent(in):  flag to use the lookup table for soil enthalpy
-              soil_dens_intr(1),                                           & ! intent(in):  intrinsic soil density (kg m-3)
+              iden_soil(1),                                           & ! intent(in):  intrinsic soil density (kg m-3)
               vGn_alpha(1),vGn_n(1),theta_sat(1),theta_res(1),vGn_m(1), & ! intent(in):  van Genutchen soil parameters
               1_i4b,                                                    & ! intent(in):  index of the control volume within the domain
               temperature(:,1),psiLiq_int(:,1),deriv2(:,1),                                              & ! intent(in):  lookup table data structure
@@ -2573,7 +2783,7 @@ iLayerLiqFluxSnow_start,iLayerLiqFluxSnow_end,mLayerLiqFluxSnow_start,mLayerLiqF
   nVegState,nNrgState,nWatState,&
   nMatState,nMassState,nState,&
   ixNrgCanair,ixNrgCanopy,ixHydCanopy,ixWatAquifer,&
-  ixSoilState,&
+  ixSoilState,ixAllState,ixLayerState,&
   ixControlVolume,ixDomainType,ixStateType,&
   computeVegFlux,includeAquifer, &
   vGn_alpha,vGn_n,theta_sat,theta_res, vGn_m, soil_dens_intr,&
@@ -2583,7 +2793,7 @@ iLayerLiqFluxSnow_start,iLayerLiqFluxSnow_end,mLayerLiqFluxSnow_start,mLayerLiqF
    integer(i4b),intent(in),value :: nGRU
         integer(i4b),intent(in) :: ix_snowLayers
     integer(i4b),intent(inout) :: nSnow(:),nLayers(:)
-    integer(i4b),intent(in),value :: nSoil
+    integer(i4b),intent(in) :: nSoil(:)
     real(rkind),intent(inout) :: mLayerTemp(:,:)
     real(rkind),intent(inout) :: mLayerVolFracIce(:,:)
     real(rkind),intent(inout) :: mLayerVolFracLiq(:,:)
@@ -2627,7 +2837,7 @@ iLayerLiqFluxSnow_start,iLayerLiqFluxSnow_end,mLayerLiqFluxSnow_start,mLayerLiqF
   integer(i4b),intent(inout) :: nVegState(:),nNrgState(:),nWatState(:)
   integer(i4b),intent(inout) :: nMatState(:),nMassState(:),nState(:)
   integer(i4b),intent(inout) :: ixNrgCanair(:),ixNrgCanopy(:),ixHydCanopy(:),ixWatAquifer(:)
-  integer(i4b),intent(inout) :: ixSoilState(:,:)
+  integer(i4b),intent(inout) :: ixSoilState(:,:),ixAllState(:,:),ixLayerState(:,:)
   integer(i4b),intent(inout) :: ixControlVolume(:,:), ixDomainType(:,:), ixStateType(:,:)
   logical(lgt),intent(in) :: computeVegFlux(:)
   logical(lgt),intent(in) :: includeAquifer
@@ -2662,7 +2872,7 @@ flux_data(iLayerConductiveFlux_start:iLayerConductiveFlux_end,iGRU), flux_data(i
   albedoMax(iGRU), albedoMaxVisible(iGRU), albedoMaxNearIR(iGRU), &
   spectralSnowAlbedoDiffuse(:,iGRU), spectralSnowAlbedoDirect(:,iGRU), scalarSnowAlbedo(iGRU), &
   scalarSnowDepth(iGRU), scalarSWE(iGRU), &
-  Frad_vis(iGRU), nSoil,tooMuchMelt, &
+  Frad_vis(iGRU), nSoil(iGRU),tooMuchMelt, &
   zMin(iGRU), zMinLayer1(iGRU), zMinLayer2(iGRU), zminLayer3(iGRU), zminLayer4(iGRU), zminLayer5(iGRU), &
   snowfrz_scale(iGRU), h_lookup_d, t_lookup_d, modifiedLayers(iGRU),&
   firstSubStep,modifiedVegState(iGRU),&
@@ -2670,7 +2880,7 @@ flux_data(iLayerConductiveFlux_start:iLayerConductiveFlux_end,iGRU), flux_data(i
   nVegState(iGRU),nNrgState(iGRU),nWatState(iGRU),&
   nMatState(iGRU),nMassState(iGRU),nState(iGRU),&
   ixNrgCanair(iGRU),ixNrgCanopy(iGRU),ixHydCanopy(iGRU),ixWatAquifer(iGRU),&
-  ixSoilState(:,iGRU),&
+  ixSoilState(:,iGRU),ixAllState(:,iGRU),ixLayerState(:,iGRU),&
   ixControlVolume(:,iGRU),ixDomainType(:,iGRU),ixStateType(:,iGRU),&
   computeVegFlux(iGRU),includeAquifer, &
   vGn_alpha(:,iGRU),vGn_n(:,iGRU),theta_sat(:,iGRU),theta_res(:,iGRU), vGn_m(:,iGRU), soil_dens_intr(:,iGRU),&
@@ -2709,7 +2919,7 @@ attributes(device) subroutine resize_snow(mLayerTemp, mLayerVolFracIce, mLayerVo
   nVegState,nNrgState,nWatState,&
   nMatState,nMassState,nState,&
   ixNrgCanair,ixNrgCanopy,ixHydCanopy,ixWatAquifer,&
-  ixSoilState,&
+  ixSoilState,ixAllState,ixLayerState,&
   ixControlVolume,ixDomainType,ixStateType,&
   computeVegFlux,includeAquifer, &
   vGn_alpha,vGn_n,theta_sat,theta_res, vGn_m, soil_dens_intr,&
@@ -2717,9 +2927,9 @@ attributes(device) subroutine resize_snow(mLayerTemp, mLayerVolFracIce, mLayerVo
   mLayerMatricHead,&
   enthalpyStateVec,computeEnthalpy)
   use volicePack_module,only:volicePack_device
-  use indexState_module,only:indexState_d
-  use enthalpyTemp_module,only:T2enthTemp_snow
-  use enthalpyTemp_module,only:T2enthTemp_soil
+  use indexState_module,only:indexState
+  use convertEnthalpyTemp_module,only:T2enthTemp_snow
+  use convertEnthalpyTemp_module,only:T2enthTemp_soil
 
   real(rkind),intent(inout) :: mLayerTemp(:), mLayerVolFracIce(:), mLayerVolFracLiq(:), mLayerVolFracWat(:)
   real(rkind),intent(inout) :: mLayerEnthalpy(:), mLayerDepth(:), mLayerHeight(0:), iLayerHeight(0:)
@@ -2760,7 +2970,7 @@ attributes(device) subroutine resize_snow(mLayerTemp, mLayerVolFracIce, mLayerVo
   integer(i4b),intent(inout) :: nVegState,nNrgState,nWatState
   integer(i4b),intent(inout) :: nMatState,nMassState,nState
   integer(i4b),intent(inout) :: ixNrgCanair,ixNrgCanopy,ixHydCanopy,ixWatAquifer
-  integer(i4b),intent(inout) :: ixSoilState(:)
+  integer(i4b),intent(inout) :: ixSoilState(:),ixAllState(:),ixLayerState(:)
   integer(i4b),intent(inout) :: ixControlVolume(:), ixDomainType(:), ixStateType(:)
   logical(lgt),intent(in) :: computeVegFlux,includeAquifer
   real(rkind),intent(in) :: vGn_alpha(:), vGn_n(:),theta_sat(:),theta_res(:), vGn_m(:), soil_dens_intr(:)
@@ -2803,7 +3013,7 @@ attributes(device) subroutine resize_snow(mLayerTemp, mLayerVolFracIce, mLayerVo
 
 ! compute the indices for the model state variables
 if(firstSubStep .or. modifiedVegState .or. modifiedLayers)then
-  call indexState_d(computeVegFlux,         & ! intent(in):    flag to denote if computing the vegetation flux
+  call indexState(computeVegFlux,         & ! intent(in):    flag to denote if computing the vegetation flux
                   includeAquifer,         & ! intent(in):    flag to denote if included the aquifer
                   nSnow,nSoil,nLayers,&
                   nCasNrg,nVegNrg,nVegMass,&
@@ -2811,7 +3021,7 @@ if(firstSubStep .or. modifiedVegState .or. modifiedLayers)then
                   nMatState,nMassState,nState,&
                   ixNrgCanair,ixNrgCanopy,ixHydCanopy,ixWatAquifer,&
                   ixNrgLayer,ixHydLayer,&
-                  ixSoilState,&
+                  ixSoilState,ixAllState,ixLayerState,&
                   ixControlVolume,ixDomainType,ixStateType,&
                   err)             ! intent(out):   error control
   ! if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
@@ -3147,10 +3357,10 @@ attributes(device) subroutine sublime_device(nSnow,nLayers, &
   mLayerEnthalpy, mLayerEnthTemp, &
   sfcMeltPond, scalarSfcMeltPond, &
   mLayerVolFracWat)
-  USE enthalpyTemp_module,only:T2enthTemp_veg       ! convert temperature to enthalpy for vegetation
+  USE convertEnthalpyTemp_module,only:T2enthTemp_veg       ! convert temperature to enthalpy for vegetation
   USE computSnowDepth_module,only:computSnowDepth   ! compute snow depth
   USE var_derive_module,only:calcHeight_d             ! module to calculate height at layer interfaces and layer mid-point
-  USE enthalpyTemp_module,only:T2enthTemp_snow      ! convert temperature to enthalpy for snow
+  USE convertEnthalpyTemp_module,only:T2enthTemp_snow      ! convert temperature to enthalpy for snow
 
   integer(i4b),intent(in) :: nSnow,nLayers
   real(rkind),intent(inout) :: mLayerMeltFreeze(:), mLayerVolFracIce(:), mLayerVolFracIceInit(:)

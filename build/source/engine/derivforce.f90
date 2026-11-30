@@ -21,7 +21,7 @@
 module derivforce_module
 
 ! data types
-USE nrtype
+use nr_type
 USE data_types,only:var_dlength                             ! data structure: x%var(:)%dat (rkind)
 
 ! model constants
@@ -46,7 +46,7 @@ USE var_lookup,only:iLookPARAM,iLookFORCE                   ! named variables fo
 USE var_lookup,only:iLookPROG,iLookDIAG,iLookFLUX           ! named variables for structure elements
 
 ! look-up values for the choice of the time zone information
-USE globalData,only:ncTime,utcTime,localTime                ! time zone info: as in NetCDF file, UTC, or local
+USE summaFileManager,only:ncTime,utcTime,localTime                ! time zone info: as in NetCDF file, UTC, or local
 
 ! look-up values for the choice of snow albedo options
 USE mDecisions_module,only:  &

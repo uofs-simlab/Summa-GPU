@@ -21,7 +21,7 @@
 module varSubstep_module
 
 ! data types
-USE nrtype
+use nr_type
 USE globalData,only: verySmall ! a very small number used as an additive constant to check if substantial difference among real numbers
 
 ! access missing values
@@ -139,27 +139,27 @@ subroutine varSubstep(&
   integer(i4b) :: nGRU
   ! input: model control
   type(in_type_varSubstep),intent(in)    :: in_varSubstep             ! model control
-  type(flux_mask_device) :: fluxMask
+  type(var_flagVec_index_device) :: fluxMask
   logical(lgt),device :: computeVegFlux(:)
   type(io_type_varSubstep),intent(inout) :: io_varSubstep             ! model control
   integer(i4b),device :: ixSaturation(:)
-  type(flux_count_device) :: fluxCount
+  type(var_ilength_index_device) :: fluxCount
   ! input/output: data structures
   type(model_options),intent(in)         :: model_decisions(:)        ! model decisions
   type(decisions_device),intent(in) :: decisions
   type(veg_parameters),intent(in) :: veg_param
   type(zLookup_device),intent(in)               :: lookup_data               ! lookup tables
-  type(type_data_device),intent(in)                 :: type_data                 ! type of vegetation and soil
-  type(attr_data_device),intent(in)                 :: attr_data                 ! spatial attributes
-  type(forc_data_device),intent(in)                 :: forc_data                 ! model forcing data
-  type(mpar_data_device),intent(in)           :: mpar_data                 ! model parameters
-  type(indx_data_device),intent(inout)        :: indx_data                 ! indices for a local HRU
-  type(prog_data_device),intent(inout)        :: prog_data                 ! prognostic variables for a local HRU
-  type(diag_data_device),intent(inout)        :: diag_data                 ! diagnostic variables for a local HRU
-  type(flux_data_device),intent(inout)        :: flux_data                 ! model fluxes for a local HRU
-  type(flux_data_device),intent(inout)        :: flux_mean                 ! mean model fluxes for a local HRU
-  type(deriv_data_device),intent(inout)        :: deriv_data                ! derivatives in model fluxes w.r.t. relevant state variables
-  type(bvar_data_device),intent(in)           :: bvar_data                 ! model variables for the local basin
+  type(var_i_device),intent(in)                 :: type_data                 ! type of vegetation and soil
+  type(var_d_device),intent(in)                 :: attr_data                 ! spatial attributes
+  type(var_d_device),intent(in)                 :: forc_data                 ! model forcing data
+  type(var_dlength_device),intent(in)           :: mpar_data                 ! model parameters
+  type(var_ilength_device),intent(inout)        :: indx_data                 ! indices for a local HRU
+  type(var_dlength_device),intent(inout)        :: prog_data                 ! prognostic variables for a local HRU
+  type(var_dlength_device),intent(inout)        :: diag_data                 ! diagnostic variables for a local HRU
+  type(var_dlength_index_device),intent(inout)        :: flux_data                 ! model fluxes for a local HRU
+  type(var_dlength_index_device),intent(inout)        :: flux_mean                 ! mean model fluxes for a local HRU
+  type(var_dlength_device),intent(inout)        :: deriv_data                ! derivatives in model fluxes w.r.t. relevant state variables
+  type(var_dlength_device),intent(in)           :: bvar_data                 ! model variables for the local basin
   ! output: model control
   type(out_type_varSubstep),intent(out)  :: out_varSubstep            ! model control
   ! ---------------------------------------------------------------------------------------
@@ -190,7 +190,7 @@ subroutine varSubstep(&
   real(rkind),device                        :: stateVecInit(in_varSubstep % nSubset,nGRU)  ! initial state vector (mixed units)
   real(rkind),device                        :: stateVecTrial(in_varSubstep % nSubset,nGRU) ! trial state vector (mixed units)
   real(rkind),device                        :: stateVecPrime(in_varSubstep % nSubset,nGRU) ! trial state vector (mixed units)
-  type(flux_data_device)                  :: flux_temp                              ! temporary model fluxes
+  type(var_dlength_index_device)                  :: flux_temp                              ! temporary model fluxes
   ! flags
   logical(lgt)                       :: firstSplitOper                         ! flag to indicate if we are processing the first flux call in a splitting operation
   logical(lgt)                       :: waterBalanceError                      ! flag to denote that there is a water balance error
@@ -214,6 +214,7 @@ subroutine varSubstep(&
   logical(lgt)                       :: use_lookup                             ! flag to use the lookup table for soil enthalpy, otherwise use analytical solution
 
 type(dim3) :: blocks,threads
+integer(i4b) :: nSoil
     threads = dim3(128,1,1)
   blocks = dim3(nGRU/128+1,1,1)
 
@@ -243,40 +244,40 @@ type(dim3) :: blocks,threads
     ixNumericalMethod       => model_decisions(iLookDECISIONS%num_method)%iDecision   ,& ! intent(in):    [i4b]    choice of numerical solver
     ixNrgConserv            => model_decisions(iLookDECISIONS%nrgConserv)%iDecision   ,& ! intent(in):    [i4b]    choice of variable in either energy backward Euler residual or IDA state variable
     ! number of layers
-    nSnow                   => indx_data%nSnow                 ,& ! intent(in):    [i4b]    number of snow layers
-    nSoil                   => indx_data%nSoil                 ,& ! intent(in):    [i4b]    number of soil layers
-    nLayers                 => indx_data%nLayers               ,& ! intent(in):    [i4b]    total number of layers
+    nSnow                   => indx_data%var(iLookINDEX%nSnow)%dat(1,:)                 ,& ! intent(in):    [i4b]    number of snow layers
+    nSoil_                   => indx_data%var(iLookINDEX%nSoil)%dat(1,:)                 ,& ! intent(in):    [i4b]    number of soil layers
+    nLayers                 => indx_data%var(iLookINDEX%nLayers)%dat(1,:)               ,& ! intent(in):    [i4b]    total number of layers
     ! nSoilOnlyHyd            => indx_data%var(iLookINDEX%nSoilOnlyHyd )%dat(1)         ,& ! intent(in):    [i4b]    number of hydrology variables in the soil domain
-    mLayerDepth             => prog_data%mLayerDepth               ,& ! intent(in):    [dp(:)]  depth of each layer in the snow-soil sub-domain (m)
+    mLayerDepth             => prog_data%var(iLookPROG%mLayerDepth)%dat               ,& ! intent(in):    [dp(:)]  depth of each layer in the snow-soil sub-domain (m)
     ! get indices for balances
-    ixCasNrg                => indx_data%ixCasNrg              ,& ! intent(in):    [i4b]    index of canopy air space energy state variable
-    ixVegNrg                => indx_data%ixVegNrg              ,& ! intent(in):    [i4b]    index of canopy energy state variable
-    ixVegHyd                => indx_data%ixVegHyd              ,& ! intent(in):    [i4b]    index of canopy hydrology state variable (mass)
-    ixTopNrg                => indx_data%ixTopNrg              ,& ! intent(in):    [i4b]    index of upper-most energy state in the snow+soil subdomain
-    ixTopHyd                => indx_data%ixTopHyd              ,& ! intent(in):    [i4b]    index of upper-most hydrology state in the snow+soil subdomain
-    ixAqWat                 => indx_data%ixAqWat               ,& ! intent(in):    [i4b]    index of water storage in the aquifer
-    ixSoilOnlyHyd           => indx_data%ixSoilOnlyHyd            ,& ! intent(in):    [i4b(:)] index in the state subset for hydrology state variables in the soil domain
-    ixSnowSoilHyd           => indx_data%ixSnowSoilHyd            ,& ! intent(in):    [i4b(:)] index in the state subset for hydrology state variables in the snow+soil domain
-    ixSnowSoilNrg           => indx_data%ixSnowSoilNrg            ,& ! intent(in):    [i4b(:)] index in the state subset for energy state variables in the snow+soil domain
+    ixCasNrg                => indx_data%var(iLookINDEX%ixCasNrg)%dat(1,:)              ,& ! intent(in):    [i4b]    index of canopy air space energy state variable
+    ixVegNrg                => indx_data%var(iLookINDEX%ixVegNrg)%dat(1,:)              ,& ! intent(in):    [i4b]    index of canopy energy state variable
+    ixVegHyd                => indx_data%var(iLookINDEX%ixVegHyd)%dat(1,:)              ,& ! intent(in):    [i4b]    index of canopy hydrology state variable (mass)
+    ixTopNrg                => indx_data%var(iLookINDEX%ixTopNrg)%dat(1,:)              ,& ! intent(in):    [i4b]    index of upper-most energy state in the snow+soil subdomain
+    ixTopHyd                => indx_data%var(iLookINDEX%ixTopHyd)%dat(1,:)              ,& ! intent(in):    [i4b]    index of upper-most hydrology state in the snow+soil subdomain
+    ixAqWat                 => indx_data%var(iLookINDEX%ixAqWat)%dat(1,:)               ,& ! intent(in):    [i4b]    index of water storage in the aquifer
+    ixSoilOnlyHyd           => indx_data%var(iLookINDEX%ixSoilOnlyHyd)%dat            ,& ! intent(in):    [i4b(:)] index in the state subset for hydrology state variables in the soil domain
+    ixSnowSoilHyd           => indx_data%var(iLookINDEX%ixSnowSoilHyd)%dat            ,& ! intent(in):    [i4b(:)] index in the state subset for hydrology state variables in the snow+soil domain
+    ixSnowSoilNrg           => indx_data%var(iLookINDEX%ixSnowSoilNrg)%dat            ,& ! intent(in):    [i4b(:)] index in the state subset for energy state variables in the snow+soil domain
     ! nSnowSoilNrg            => indx_data%var(iLookINDEX%nSnowSoilNrg)%dat(1)          ,& ! intent(in):    [i4b]    number of energy state variables in the snow+soil domain
     ! nSnowSoilHyd            => indx_data%var(iLookINDEX%nSnowSoilHyd)%dat(1)          ,& ! intent(in):    [i4b]    number of hydrology state variables in the snow+soil domain
     ! mapping between state vectors and control volumes
     ! ixLayerActive           => indx_data%ixLayerActive            ,& ! intent(in):    [i4b(:)] list of indices for all active layers (inactive=integerMissing)
     ! ixMapFull2Subset        => indx_data%var(iLookINDEX%ixMapFull2Subset)%dat         ,& ! intent(in):    [i4b(:)] mapping of full state vector to the state subset
-    ixControlVolume         => indx_data%ixControlVolume          ,& ! intent(in):    [i4b(:)] index of control volume for different domains (veg, snow, soil)
+    ixControlVolume         => indx_data%var(iLookINDEX%ixControlVolume)%dat          ,& ! intent(in):    [i4b(:)] index of control volume for different domains (veg, snow, soil)
     ! model state variables (vegetation canopy)
-    scalarCanairTemp        => prog_data%scalarCanairTemp       ,& ! intent(inout): [dp]     temperature of the canopy air space (K)
-    scalarCanopyTemp        => prog_data%scalarCanopyTemp       ,& ! intent(inout): [dp]     temperature of the vegetation canopy (K)
-    scalarCanopyIce         => prog_data%scalarCanopyIce        ,& ! intent(inout): [dp]     mass of ice on the vegetation canopy (kg m-2)
-    scalarCanopyLiq         => prog_data%scalarCanopyLiq        ,& ! intent(inout): [dp]     mass of liquid water on the vegetation canopy (kg m-2)
-    scalarCanopyWat         => prog_data%scalarCanopyWat        ,& ! intent(inout): [dp]     mass of total water on the vegetation canopy (kg m-2)
+    scalarCanairTemp        => prog_data%var(iLookPROG%scalarCanairTemp)%dat(1,:)       ,& ! intent(inout): [dp]     temperature of the canopy air space (K)
+    scalarCanopyTemp        => prog_data%var(iLookPROG%scalarCanopyTemp)%dat(1,:)       ,& ! intent(inout): [dp]     temperature of the vegetation canopy (K)
+    scalarCanopyIce         => prog_data%var(iLookPROG%scalarCanopyIce)%dat(1,:)        ,& ! intent(inout): [dp]     mass of ice on the vegetation canopy (kg m-2)
+    scalarCanopyLiq         => prog_data%var(iLookPROG%scalarCanopyLiq)%dat(1,:)        ,& ! intent(inout): [dp]     mass of liquid water on the vegetation canopy (kg m-2)
+    scalarCanopyWat         => prog_data%var(iLookPROG%scalarCanopyWat)%dat(1,:)        ,& ! intent(inout): [dp]     mass of total water on the vegetation canopy (kg m-2)
     ! model state variables (snow and soil domains)
-    mLayerTemp              => prog_data%mLayerTemp                ,& ! intent(inout): [dp(:)]  temperature of each snow/soil layer (K)
-    mLayerVolFracIce        => prog_data%mLayerVolFracIce          ,& ! intent(inout): [dp(:)]  volumetric fraction of ice (-)
-    mLayerVolFracLiq        => prog_data%mLayerVolFracLiq          ,& ! intent(inout): [dp(:)]  volumetric fraction of liquid water (-)
-    mLayerVolFracWat        => prog_data%mLayerVolFracWat          ,& ! intent(inout): [dp(:)]  volumetric fraction of total water (-)
-    mLayerMatricHead        => prog_data%mLayerMatricHead          ,& ! intent(inout): [dp(:)]  matric head (m)
-    mLayerMatricHeadLiq     => diag_data%mLayerMatricHeadLiq       ,& ! intent(inout): [dp(:)]  matric potential of liquid water (m)
+    mLayerTemp              => prog_data%var(iLookPROG%mLayerTemp)%dat                ,& ! intent(inout): [dp(:)]  temperature of each snow/soil layer (K)
+    mLayerVolFracIce        => prog_data%var(iLookPROG%mLayerVolFracIce)%dat          ,& ! intent(inout): [dp(:)]  volumetric fraction of ice (-)
+    mLayerVolFracLiq        => prog_data%var(iLookPROG%mLayerVolFracLiq)%dat          ,& ! intent(inout): [dp(:)]  volumetric fraction of liquid water (-)
+    mLayerVolFracWat        => prog_data%var(iLookPROG%mLayerVolFracWat)%dat          ,& ! intent(inout): [dp(:)]  volumetric fraction of total water (-)
+    mLayerMatricHead        => prog_data%var(iLookPROG%mLayerMatricHead)%dat          ,& ! intent(inout): [dp(:)]  matric head (m)
+    mLayerMatricHeadLiq     => diag_data%var(iLookDIAG%mLayerMatricHeadLiq)%dat       ,& ! intent(inout): [dp(:)]  matric potential of liquid water (m)
     ! model control
     dtMultiplier      => out_varSubstep % dtMultiplier             ,& ! intent(out): substep multiplier (-)
     nSubsteps         => out_varSubstep % nSubsteps                ,& ! intent(out): number of substeps taken for a given split
@@ -288,6 +289,7 @@ type(dim3) :: blocks,threads
     )  ! end association with variables in the data structures
     ! *********************************************************************************************************************************************************
 
+    nSoil = maxval(nSoil_)
 
     ! initialize flag for the success of the substepping
     failedMinimumStep=.false.
@@ -305,7 +307,7 @@ type(dim3) :: blocks,threads
 
     ! change maxstep with hard code here to make only the newton step loop in systemSolv* happen more frequently
     !   NOTE: this may just be amplifying the splitting error if maxstep is smaller than the full possible step
-    maxstep = mpar_data%maxstep  ! maximum time step (s).
+    maxstep = maxval(mpar_data%var(iLookPARAM%maxstep)%dat)  ! maximum time step (s).
 
     ! allocate space for the temporary model flux structure
     ! call allocate_device_flux_prev(flux_temp,indx_data%var(iLookINDEX%nSnow)%dat(1),indx_data%var(iLookINDEX%nSoil)%dat(1),nGRU,indx_data%var(iLookINDEX%nLayers)%dat(1))
@@ -508,18 +510,20 @@ type(dim3) :: blocks,threads
 
       endif  ! if errors in prognostic update
 
+      associate(scalarSoilCompress => diag_data%var(iLookDIAG%scalarSoilCompress)%dat(1,:))
       call update_sumBalance_kernel<<<blocks,threads>>>(nGRU,ixCasNrg,ixVegNrg,ixVegHyd,ixAqWat,&
-    nSoil,nLayers,&
+    nSoil_,nLayers,&
     ixSnowSoilNrg, ixSnowSoilHyd, ixSoilOnlyHyd, &
     nrgFluxModified, &
     dtSubstep, dt, &
     sumBalance, balance, &
     sumCanopyEvaporation, sumLatHeatCanopyEvap, sumSenHeatCanopy,&
-    flux_temp%ixScalarCanopyEvaporation,flux_temp%ixScalarLatHeatCanopyEvap,flux_temp%ixScalarSenHeatCanopy,&
-    flux_data%data,flux_temp%data, &
-    sumSoilCompress, diag_data%scalarSoilCompress, &
-    sumLayerCompress, diag_data%mLayerCompress,&
-    fluxMask%data, fluxCount%data,flux_mean%data)
+    flux_temp%var(iLookFLUX%ScalarCanopyEvaporation)%ixStart,flux_temp%var(iLookFLUX%ScalarLatHeatCanopyEvap)%ixStart,flux_temp%var(iLookFLUX%ScalarSenHeatCanopy)%ixStart,&
+    flux_data%dat,flux_temp%dat, &
+    sumSoilCompress, scalarSoilCompress, &
+    sumLayerCompress, diag_data%var(iLookDIAG%mLayerCompress)%dat,&
+    fluxMask%dat, fluxCount%dat,flux_mean%dat)
+    end associate
     
   
       ! print progress
@@ -547,18 +551,24 @@ type(dim3) :: blocks,threads
     end do substeps  ! time steps for variable-dependent sub-stepping
     ! NOTE: if we get to here then we are accepting then dtSum should dt
 
-  call finalize_varSubstep_kernel<<<blocks,threads>>>(nGRU,flux_data%data,flux_mean%data,fluxMask%data,&
-  flux_data%ixScalarCanopyEvaporation, flux_data%ixScalarLatHeatCanopyEvap, flux_data%ixScalarSenHeatCanopy, &
+    associate(balanceCasNrg => diag_data%var(iLookDIAG%balanceCasNrg)%dat(1,:), &
+      balanceVegNrg => diag_data%var(iLookDIAG%balanceVegNrg)%dat(1,:), &
+      balanceVegMass => diag_data%var(iLookDIAG%balanceVegMass)%dat(1,:), &
+      balanceAqMass => diag_data%var(iLookDIAG%balanceAqMass)%dat(1,:), &
+      scalarSoilCompress => diag_data%var(iLookDIAG%scalarSoilCompress)%dat(1,:))
+  call finalize_varSubstep_kernel<<<blocks,threads>>>(nGRU,flux_data%dat,flux_mean%dat,fluxMask%dat,&
+  flux_data%var(iLookFLUX%ScalarCanopyEvaporation)%ixStart, flux_data%var(iLOokFLUX%scalarLatHeatCanopyEvap)%ixStart, flux_data%var(iLookFLUX%ScalarSenHeatCanopy)%ixStart, &
   sumCanopyEvaporation, sumLatHeatCanopyEvap, sumSenHeatCanopy, &
-  dt,nSoil, nLayers,&
-  diag_data%scalarSoilCompress, sumSoilCompress, &
-  diag_data%mLayerCompress, sumLayerCompress, &
+  dt,nSoil_, nLayers,&
+  scalarSoilCompress, sumSoilCompress, &
+  diag_data%var(iLookDIAG%mLayerCompress)%dat, sumLayerCompress, &
   ixSoilOnlyHyd,&
   sumBalance, &
-  diag_data%balanceCasNrg, diag_data%balanceVegNrg, diag_data%balanceVegMass, diag_data%balanceAqMass,&
-  diag_data%balanceLayerNrg, diag_data%balanceLayerMass,&
+  balanceCasNrg, balanceVegNrg, balanceVegMass, balanceAqMass,&
+  diag_data%var(iLookDIAG%balanceLayerNrg)%dat, diag_data%var(iLookDIAG%balanceLayerMass)%dat,&
   ixCasNrg, ixVegNrg, ixVegHyd, ixAqWat, &
   ixSnowSoilNrg, ixSnowSoilHyd)
+  end associate
 
 
     deallocate(sumLayerCompress)
@@ -591,7 +601,7 @@ attributes(global) subroutine finalize_varSubstep_kernel(nGRU,&
   real(rkind),intent(inout) :: sumCanopyEvaporation(:), sumLatHeatCanopyEvap(:), sumSenHeatCanopy(:)
   real(rkind),intent(in),value :: dt
   integer(i4b),intent(in) :: nLayers(:)
-  integer(i4b),intent(in),value :: nSoil
+  integer(i4b),intent(in) :: nSoil(:)
   real(rkind),intent(inout) :: scalarSoilCompress(:), sumSoilCompress(:)
   real(rkind),intent(inout) :: mLayerCompress(:,:), sumLayerCompress(:,:)
   integer(i4b),intent(in) :: ixSoilOnlyHyd(:,:)
@@ -609,7 +619,7 @@ attributes(global) subroutine finalize_varSubstep_kernel(nGRU,&
   call finalize_varSubstep(fluxMask(:,iGRU), flux_data(:,iGRU), flux_mean(:,iGRU),&
   flux_data(scalarCanopyEvaporation,iGRU), flux_data(scalarLatHeatCanopyEvap,iGRU), flux_data(scalarSenHeatCanopy,iGRU),&
   sumCanopyEvaporation(iGRU), sumLatHeatCanopyEvap(iGRU), sumSenHeatCanopy(iGRU),&
-  dt,nSoil,nLayers(iGRU), &
+  dt,nSoil(iGRU),nLayers(iGRU), &
   scalarSoilCompress(iGRU), sumSoilCompress(iGRU), &
   mLayerCompress(:,iGRU), sumLayerCompress(:,iGRU), &
   ixSoilOnlyHyd(:,iGRU),&
@@ -692,7 +702,7 @@ use device_data_types
   USE updateVarsWithPrime_module,only:updateVarsWithPrime          ! update prognostic variables
 #endif
   ! USE updateVars_module,only:updateVars                            ! update prognostic variables
-  USE enthalpyTemp_module,only:enthTemp_or_enthalpy                ! add phase change terms to delta temperature component of enthalpy
+  USE convertEnthalpyTemp_module,only:enthTemp_or_enthalpy                ! add phase change terms to delta temperature component of enthalpy
   use globalData,only:maxSnowLayers
   implicit none
   ! model control
@@ -713,12 +723,12 @@ use device_data_types
   ! data structures
   type(model_options),intent(in)  :: model_decisions(:)            ! model decisions
   type(zLookup_device),intent(in)        :: lookup_data                   ! lookup tables
-  type(mpar_data_device),intent(in)    :: mpar_data                     ! model parameters
-  type(indx_data_device),intent(in)    :: indx_data                     ! indices for a local HRU
-  type(flux_data_device),intent(inout) :: flux_data                     ! model fluxes for a local HRU
-  type(prog_data_device),intent(inout) :: prog_data                     ! prognostic variables for a local HRU
-  type(diag_data_device),intent(inout) :: diag_data                     ! diagnostic variables for a local HRU
-  type(deriv_data_device),intent(inout) :: deriv_data                    ! derivatives in model fluxes w.r.t. relevant state variables
+  type(var_dlength_device),intent(in)    :: mpar_data                     ! model parameters
+  type(var_ilength_device),intent(in)    :: indx_data                     ! indices for a local HRU
+  type(var_dlength_index_device),intent(inout) :: flux_data                     ! model fluxes for a local HRU
+  type(var_dlength_device),intent(inout) :: prog_data                     ! prognostic variables for a local HRU
+  type(var_dlength_device),intent(inout) :: diag_data                     ! diagnostic variables for a local HRU
+  type(var_dlength_device),intent(inout) :: deriv_data                    ! derivatives in model fluxes w.r.t. relevant state variables
   ! balances, flags, and error control
   real(rkind),device      ,intent(in)    :: fluxVec(:,:)                    ! flux vector (mixed units)
   real(qp),device         ,intent(in)    :: resVec(:,:)    ! NOTE: qp       ! residual vector
@@ -794,7 +804,7 @@ use device_data_types
   real(rkind),device                     :: scalarCanairNrgPrime(nGRU)        ! prime value for energy of the canopy air space
   real(rkind),device                     :: scalarCanopyNrgPrime(nGRU)        ! prime value for energy of the vegetation canopy
   real(rkind),device,dimension(nSoil+maxSnowLayers+1,nGRU)  :: mLayerNrgPrime              ! prime vector of energy of each snow and soil layer
-! type(flux_data_device) :: flux_data_d
+! type(var_dlength_index_device) :: flux_data_d
 type(dim3) :: blocks,threads
     threads = dim3(128,1,1)
   blocks = dim3(nGRU/128+1,1,1)
@@ -805,27 +815,27 @@ type(dim3) :: blocks,threads
     ! model decisions
     ixNumericalMethod         => model_decisions(iLookDECISIONS%num_method)%iDecision       ,& ! intent(in):  [i4b] choice of numerical solver
     ! get indices for balances
-    ixCasNrg                  => indx_data%ixCasNrg                  ,& ! intent(in)   : [i4b]    index of canopy air space energy state variable
-    ixVegNrg                  => indx_data%ixVegNrg                  ,& ! intent(in)   : [i4b]    index of canopy energy state variable
-    ixVegHyd                  => indx_data%ixVegHyd                  ,& ! intent(in)   : [i4b]    index of canopy hydrology state variable (mass)
-    ixTopNrg                  => indx_data%ixTopNrg                  ,& ! intent(in)   : [i4b]    index of upper-most energy state in the snow+soil subdomain
-    ixTopHyd                  => indx_data%ixTopHyd                  ,& ! intent(in)   : [i4b]    index of upper-most hydrology state in the snow+soil subdomain
-    ixAqWat                   => indx_data%ixAqWat                   ,& ! intent(in)   : [i4b]    index of water storage in the aquifer
-    ixSoilOnlyHyd             => indx_data%ixSoilOnlyHyd                ,& ! intent(in)   : [i4b(:)] index in the state subset for hydrology state variables in the soil domain
-    ixSnowSoilNrg             => indx_data%ixSnowSoilNrg                ,& ! intent(in)   : [i4b(:)] index in the state subset for energy state variables in the snow+soil domain
-    ixSnowSoilHyd             => indx_data%ixSnowSoilHyd                ,& ! intent(in)   : [i4b(:)] index in the state subset for hydrology state variables in the snow+soil domain
+    ixCasNrg                  => indx_data%var(iLookINDEX%ixCasNrg)%dat(1,:)                  ,& ! intent(in)   : [i4b]    index of canopy air space energy state variable
+    ixVegNrg                  => indx_data%var(iLookINDEX%ixVegNrg)%dat(1,:)                  ,& ! intent(in)   : [i4b]    index of canopy energy state variable
+    ixVegHyd                  => indx_data%var(iLookINDEX%ixVegHyd)%dat(1,:)                  ,& ! intent(in)   : [i4b]    index of canopy hydrology state variable (mass)
+    ixTopNrg                  => indx_data%var(iLookINDEX%ixTopNrg)%dat(1,:)                  ,& ! intent(in)   : [i4b]    index of upper-most energy state in the snow+soil subdomain
+    ixTopHyd                  => indx_data%var(iLookINDEX%ixTopHyd)%dat(1,:)                  ,& ! intent(in)   : [i4b]    index of upper-most hydrology state in the snow+soil subdomain
+    ixAqWat                   => indx_data%var(iLookINDEX%ixAqWat)%dat(1,:)                   ,& ! intent(in)   : [i4b]    index of water storage in the aquifer
+    ixSoilOnlyHyd             => indx_data%var(iLookINDEX%ixSoilOnlyHyd)%dat                ,& ! intent(in)   : [i4b(:)] index in the state subset for hydrology state variables in the soil domain
+    ixSnowSoilNrg             => indx_data%var(iLookINDEX%ixSnowSoilNrg)%dat                ,& ! intent(in)   : [i4b(:)] index in the state subset for energy state variables in the snow+soil domain
+    ixSnowSoilHyd             => indx_data%var(iLookINDEX%ixSnowSoilHyd)%dat                ,& ! intent(in)   : [i4b(:)] index in the state subset for hydrology state variables in the snow+soil domain
     ! nSnowSoilNrg              => indx_data%nSnowSoilNrg              ,& ! intent(in)   : [i4b]    number of energy state variables in the snow+soil domain
     ! nSnowSoilHyd              => indx_data%nSnowSoilHyd              ,& ! intent(in)   : [i4b]    number of hydrology state variables in the snow+soil domain
     ! get indices for the un-tapped melt
-    ixNrgOnly                 => indx_data%ixNrgOnly                    ,& ! intent(in)   : [i4b(:)] list of indices for all energy states
-    ixDomainType              => indx_data%ixDomainType                 ,& ! intent(in)   : [i4b(:)] indices defining the domain of the state (iname_veg, iname_snow, iname_soil)
-    ixControlVolume           => indx_data%ixControlVolume              ,& ! intent(in)   : [i4b(:)] index of the control volume for different domains (veg, snow, soil)
+    ixNrgOnly                 => indx_data%var(iLookINDEX%ixNrgOnly)%dat                    ,& ! intent(in)   : [i4b(:)] list of indices for all energy states
+    ixDomainType              => indx_data%var(iLookINDEX%ixDomainType)%dat                 ,& ! intent(in)   : [i4b(:)] indices defining the domain of the state (iname_veg, iname_snow, iname_soil)
+    ixControlVolume           => indx_data%var(iLookINDEX%ixControlVolume)%dat              ,& ! intent(in)   : [i4b(:)] index of the control volume for different domains (veg, snow, soil)
     ! ixMapSubset2Full          => indx_data%ixMapSubset2Full             ,& ! intent(in)   : [i4b(:)] [state subset] list of indices of the full state vector in the state subset
     ! water fluxes
-    scalarRainfall            => flux_data%ixScalarRainfall             ,& ! intent(in)   : [dp]     rainfall rate (kg m-2 s-1)
-    scalarThroughfallRain     => flux_data%ixScalarThroughfallRain      ,& ! intent(in)   : [dp]     rain reaches ground without touching the canopy (kg m-2 s-1)
-    scalarCanopyEvaporation   => flux_data%ixScalarCanopyEvaporation    ,& ! intent(in)   : [dp]     canopy evaporation/condensation (kg m-2 s-1)
-    scalarCanopyLiqDrainage   => flux_data%ixScalarCanopyLiqDrainage    ,& ! intent(in)   : [dp]     drainage liquid water from vegetation canopy (kg m-2 s-1)
+    scalarRainfall            => flux_data%var(iLookFLUX%ScalarRainfall)%ixStart             ,& ! intent(in)   : [dp]     rainfall rate (kg m-2 s-1)
+    scalarThroughfallRain     => flux_data%var(iLookFLUX%ScalarThroughfallRain)%ixStart      ,& ! intent(in)   : [dp]     rain reaches ground without touching the canopy (kg m-2 s-1)
+    scalarCanopyEvaporation   => flux_data%var(iLookFLUX%ScalarCanopyEvaporation)%ixStart    ,& ! intent(in)   : [dp]     canopy evaporation/condensation (kg m-2 s-1)
+    scalarCanopyLiqDrainage   => flux_data%var(iLookFLUX%ScalarCanopyLiqDrainage)%ixStart    ,& ! intent(in)   : [dp]     drainage liquid water from vegetation canopy (kg m-2 s-1)
     ! iLayerLiqFluxSoil         => flux_data%ixiLayerLiqFluxSoil             ,& ! intent(in)   : [dp(0:)] vertical liquid water flux at soil layer interfaces (-)
     ! iLayerNrgFlux             => flux_data%ixiLayerNrgFlux                 ,& ! intent(in)   :
     ! mLayerNrgFlux             => flux_data%ixmLayerNrgFlux                 ,& ! intent(out)  : [dp]     net energy flux for each layer within the snow+soil domain (J m-3 s-1)
@@ -833,32 +843,32 @@ type(dim3) :: blocks,threads
     ! mLayerBaseflow            => flux_data%ixmLayerBaseflow                ,& ! intent(in)   : [dp(:)]  baseflow from each soil layer (m s-1)
     ! mLayerCompress            => diag_data%ixmLayerCompress                ,& ! intent(in)   : [dp(:)]  change in storage associated with compression of the soil matrix (-)
     ! energy fluxes
-    scalarLatHeatCanopyEvap   => flux_data%ixScalarLatHeatCanopyEvap    ,& ! intent(in)   : [dp]     latent heat flux for evaporation from the canopy to the canopy air space (W m-2)
-    scalarSenHeatCanopy       => flux_data%ixScalarSenHeatCanopy        ,& ! intent(in)   : [dp]     sensible heat flux from the canopy to the canopy air space (W m-2)
+    scalarLatHeatCanopyEvap   => flux_data%var(iLookFLUX%ScalarLatHeatCanopyEvap)%ixStart    ,& ! intent(in)   : [dp]     latent heat flux for evaporation from the canopy to the canopy air space (W m-2)
+    scalarSenHeatCanopy       => flux_data%var(iLookFLUX%ScalarSenHeatCanopy)%ixStart        ,& ! intent(in)   : [dp]     sensible heat flux from the canopy to the canopy air space (W m-2)
     ! domain depth
-    canopyDepth               => diag_data%scalarCanopyDepth          ,& ! intent(in)   : [dp   ]  canopy depth (m)
-    mLayerDepth               => prog_data%mLayerDepth                   ,& ! intent(in)   : [dp(:)]  depth of each layer in the snow-soil sub-domain (m)
+    canopyDepth               => diag_data%var(iLookDIAG%scalarCanopyDepth)%dat(1,:)          ,& ! intent(in)   : [dp   ]  canopy depth (m)
+    mLayerDepth               => prog_data%var(iLookPROG%mLayerDepth)%dat                   ,& ! intent(in)   : [dp(:)]  depth of each layer in the snow-soil sub-domain (m)
     ! model state variables (vegetation canopy)
-    scalarCanairTemp          => prog_data%scalarCanairTemp           ,& ! intent(inout): [dp]     temperature of the canopy air space (K)
-    scalarCanopyTemp          => prog_data%scalarCanopyTemp           ,& ! intent(inout): [dp]     temperature of the vegetation canopy (K)
-    scalarCanopyIce           => prog_data%scalarCanopyIce            ,& ! intent(inout): [dp]     mass of ice on the vegetation canopy (kg m-2)
-    scalarCanopyLiq           => prog_data%scalarCanopyLiq            ,& ! intent(inout): [dp]     mass of liquid water on the vegetation canopy (kg m-2)
-    scalarCanopyWat           => prog_data%scalarCanopyWat            ,& ! intent(inout): [dp]     mass of total water on the vegetation canopy (kg m-2)
+    scalarCanairTemp          => prog_data%var(iLookPROG%scalarCanairTemp)%dat(1,:)           ,& ! intent(inout): [dp]     temperature of the canopy air space (K)
+    scalarCanopyTemp          => prog_data%var(iLookPROG%scalarCanopyTemp)%dat(1,:)           ,& ! intent(inout): [dp]     temperature of the vegetation canopy (K)
+    scalarCanopyIce           => prog_data%var(iLookPROG%scalarCanopyIce)%dat(1,:)            ,& ! intent(inout): [dp]     mass of ice on the vegetation canopy (kg m-2)
+    scalarCanopyLiq           => prog_data%var(iLookPROG%scalarCanopyLiq)%dat(1,:)            ,& ! intent(inout): [dp]     mass of liquid water on the vegetation canopy (kg m-2)
+    scalarCanopyWat           => prog_data%var(iLookPROG%scalarCanopyWat)%dat(1,:)            ,& ! intent(inout): [dp]     mass of total water on the vegetation canopy (kg m-2)
     ! model state variables (snow and soil domains)
-    mLayerTemp                => prog_data%mLayerTemp                    ,& ! intent(inout): [dp(:)]  temperature of each snow/soil layer (K)
-    mLayerVolFracIce          => prog_data%mLayerVolFracIce              ,& ! intent(inout): [dp(:)]  volumetric fraction of ice (-)
-    mLayerVolFracLiq          => prog_data%mLayerVolFracLiq              ,& ! intent(inout): [dp(:)]  volumetric fraction of liquid water (-)
-    mLayerVolFracWat          => prog_data%mLayerVolFracWat              ,& ! intent(inout): [dp(:)]  volumetric fraction of total water (-)
-    mLayerMatricHead          => prog_data%mLayerMatricHead              ,& ! intent(inout): [dp(:)]  matric head (m)
-    mLayerMatricHeadLiq       => diag_data%mLayerMatricHeadLiq           ,& ! intent(inout): [dp(:)]  matric potential of liquid water (m)
+    mLayerTemp                => prog_data%var(iLookPROG%mLayerTemp)%dat                    ,& ! intent(inout): [dp(:)]  temperature of each snow/soil layer (K)
+    mLayerVolFracIce          => prog_data%var(iLookPROG%mLayerVolFracIce)%dat              ,& ! intent(inout): [dp(:)]  volumetric fraction of ice (-)
+    mLayerVolFracLiq          => prog_data%var(iLookPROG%mLayerVolFracLiq)%dat              ,& ! intent(inout): [dp(:)]  volumetric fraction of liquid water (-)
+    mLayerVolFracWat          => prog_data%var(iLookPROG%mLayerVolFracWat)%dat              ,& ! intent(inout): [dp(:)]  volumetric fraction of total water (-)
+    mLayerMatricHead          => prog_data%var(iLookPROG%mLayerMatricHead)%dat              ,& ! intent(inout): [dp(:)]  matric head (m)
+    mLayerMatricHeadLiq       => diag_data%var(iLookDIAG%mLayerMatricHeadLiq)%dat           ,& ! intent(inout): [dp(:)]  matric potential of liquid water (m)
     ! enthalpy
-    scalarCanairEnthalpy      => prog_data%scalarCanairEnthalpy       ,& ! intent(inout): [dp]     enthalpy of the canopy air space (J m-3)
-    scalarCanopyEnthalpy      => prog_data%scalarCanopyEnthalpy       ,& ! intent(inout): [dp]     enthalpy of the vegetation canopy (J m-3)
-    scalarCanopyEnthTemp      => diag_data%scalarCanopyEnthTemp       ,& ! intent(inout): [dp]     temperature component of enthalpy of the vegetation canopy (J m-3)
-    mLayerEnthalpy            => prog_data%mLayerEnthalpy                ,& ! intent(inout): [dp(:)]  enthalpy of the snow+soil layers (J m-3)
-    mLayerEnthTemp            => diag_data%mLayerEnthTemp                ,& ! intent(inout): [dp(:)]  temperature component of enthalpy of the snow+soil layers (J m-3)
+    scalarCanairEnthalpy      => prog_data%var(iLookPROG%scalarCanairEnthalpy)%dat(1,:)       ,& ! intent(inout): [dp]     enthalpy of the canopy air space (J m-3)
+    scalarCanopyEnthalpy      => prog_data%var(iLookPROG%scalarCanopyEnthalpy)%dat(1,:)       ,& ! intent(inout): [dp]     enthalpy of the vegetation canopy (J m-3)
+    scalarCanopyEnthTemp      => diag_data%var(iLookDIAG%scalarCanopyEnthTemp)%dat(1,:)       ,& ! intent(inout): [dp]     temperature component of enthalpy of the vegetation canopy (J m-3)
+    mLayerEnthalpy            => prog_data%var(iLookPROG%mLayerEnthalpy)%dat                ,& ! intent(inout): [dp(:)]  enthalpy of the snow+soil layers (J m-3)
+    mLayerEnthTemp            => diag_data%var(iLookDIAG%mLayerEnthTemp)%dat                ,& ! intent(inout): [dp(:)]  temperature component of enthalpy of the snow+soil layers (J m-3)
     ! model state variables (aquifer)
-    scalarAquiferStorage      => prog_data%scalarAquiferStorage       & ! intent(inout): [dp(:)]  storage of water in the aquifer (m)
+    scalarAquiferStorage      => prog_data%var(iLookPROG%scalarAquiferStorage)%dat(1,:)       & ! intent(inout): [dp(:)]  storage of water in the aquifer (m)
     ! error tolerance
     ! absConvTol_liquid         => mpar_data%absConvTol_liquid          & ! intent(in)   : [dp]     absolute convergence tolerance for vol frac liq water (-)
     ) ! associating flux variables in the data structure
@@ -876,7 +886,7 @@ type(dim3) :: blocks,threads
   scalarCanopyLiq, scalarCanopyIce, &
   computeVegFlux,&
   mLayerVolFracLiq, mLayerVolFracIce, mLayerDepth, &
-  nSnow, indx_data%nLayers)
+  nSnow, nLayers)
     ! -----
     ! * update states...
     ! ------------------
@@ -1041,19 +1051,22 @@ type(dim3) :: blocks,threads
                     err,cmessage)                       ! intent(out):   error control
     if(err/=0)then; message=trim(message)//trim(cmessage); return; end if  ! (check for errors)
 
+    associate(absTolWatVeg => mpar_data%var(iLookPARAM%absTolWatVeg)%dat(1,:), &
+      absTolWatSnow => mpar_data%var(iLookPARAM%absTolWatSnow)%dat(1,:))
     call checkBalances_kernel<<<blocks,threads>>>(nGRU,computNrgBalance,computMassBalance, &
   ixCasNrg, ixVegNrg, ixVegHyd, ixAqWat, &
-  indx_data%nLayers, nSnow, &
+  nLayers, nSnow, &
   ixSnowSoilNrg, ixSnowSoilHyd,ixDomainType,ixNrgOnly,ixControlVolume,&
   mLayerVolFracLiqTrial, mLayerVolFracIceTrial, &
   scalarCanopyLiqTrial, scalarCanopyIceTrial, scalarCanopyWatTrial, &
   balance, untappedMelt,&
   scalarRainfall, scalarCanopyEvaporation, scalarThroughfallRain, scalarCanopyLiqDrainage, &
   dt, canopyBalance0, &
-  mpar_data%absTolWatVeg, mpar_data%absTolWatSnow,&
+  absTolWatVeg, absTolWatSnow,&
   canopyDepth,scalarLatHeatCanopyEvap, scalarSenHeatCanopy,&
-  flux_data%data, &
+  flux_data%dat, &
   nrgFluxModified)
+  end associate
 
     ! -----
     ! * update enthalpy as a diagnostic variable... 
@@ -1152,7 +1165,7 @@ attributes(global) subroutine checkBalances_kernel(nGRU,computNrgBalance,computM
   integer(i4b),intent(in),value :: scalarRainfall, scalarCanopyEvaporation, scalarThroughfallRain, scalarCanopyLiqDrainage
   real(rkind),intent(in),value :: dt
   real(rkind),intent(inout) :: canopyBalance0(:)
-  real(rkind),intent(inout) :: absTolWatVeg, absTolWatSnow
+  real(rkind),intent(inout) :: absTolWatVeg(:), absTolWatSnow(:)
   real(rkind),intent(inout) :: canopyDepth(:), flux_data(:,:)
   integer(i4b),intent(in),value :: scalarLatHeatCanopyEvap, scalarSenHeatCanopy
   logical(lgt),intent(inout) :: nrgFluxModified
@@ -1172,7 +1185,7 @@ attributes(global) subroutine checkBalances_kernel(nGRU,computNrgBalance,computM
   balance(:,iGRU), untappedMelt(:,iGRU),&
   flux_data(scalarRainfall,iGRU), flux_data(scalarCanopyEvaporation,iGRU), flux_data(scalarThroughfallRain,iGRU), flux_data(scalarCanopyLiqDrainage,iGRU), &
   dt, canopyBalance0(iGRU), &
-  absTolWatVeg, absTolWatSnow,&
+  absTolWatVeg(iGRU), absTolWatSnow(iGRU),&
   canopyDepth(iGRU),flux_data(scalarLatHeatCanopyEvap,iGRU), flux_data(scalarSenHeatCanopy,iGRU),&
   nrgFluxModified)
 end subroutine
@@ -1451,7 +1464,7 @@ attributes(device) subroutine checkBalances(computNrgBalance,computMassBalance, 
     fluxMask, fluxCount,flux_mean)
   integer(i4b),intent(in),value :: nGRU
       integer(i4b),intent(in) :: ixCasNrg(:),ixVegNrg(:),ixVegHyd(:),ixAqWat(:)
-      integer(i4b),intent(in),value :: nSoil
+      integer(i4b),intent(in) :: nSoil(:)
     integer(i4b),intent(in) :: nLayers(:)
     integer(i4b),intent(in) :: ixSnowSoilNrg(:,:), ixSnowSoilHyd(:,:), ixSoilOnlyHyd(:,:)
     logical(lgt),intent(in) :: nrgFluxModified
@@ -1472,7 +1485,7 @@ attributes(device) subroutine checkBalances(computNrgBalance,computMassBalance, 
 
   if (iGRU .gt. nGRU) return
   call update_sumBalance(ixCasNrg(iGRU),ixVegNrg(iGRU),ixVegHyd(iGRU),ixAqWat(iGRU),&
-    nSoil,nLayers(iGRU),&
+    nSoil(iGRU),nLayers(iGRU),&
     ixSnowSoilNrg(:,iGRU), ixSnowSoilHyd(:,iGRU), ixSoilOnlyHyd(:,iGRU), &
     nrgFluxModified, &
     dtSubstep, dt, &

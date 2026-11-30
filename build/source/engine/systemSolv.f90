@@ -21,7 +21,7 @@
 module systemSolv_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! access missing values
 USE globalData,only:integerMissing  ! missing integer
@@ -72,9 +72,9 @@ USE data_types,only:&
                     var_dlength,                  & ! data vector with variable length dimension (rkind)
                     zLookup,                      & ! lookup tables
                     model_options,                & ! defines the model decisions
-                    in_type_summaSolve4homegrown, & ! class for summaSolve4homegrown arguments
-                    io_type_summaSolve4homegrown, & ! class for summaSolve4homegrown arguments
-                    out_type_summaSolve4homegrown   ! class for summaSolve4homegrown arguments
+                    in_type_summaSolv4homegrown, & ! class for summaSolve4homegrown arguments
+                    io_type_summaSolv4homegrown, & ! class for summaSolve4homegrown arguments
+                    out_type_summaSolv4homegrown   ! class for summaSolve4homegrown arguments
 
 ! look-up values for the choice of groundwater representation (local-column, or single-basin)
 USE mDecisions_module,only:&
@@ -154,7 +154,7 @@ subroutine systemSolv(&
   USE allocspace_module,only:allocLocal                     ! allocate local data structures
   ! state vector and solver
   USE getVectorz_module,only:getScaling                     ! get the scaling vectors
-  USE enthalpyTemp_module,only:T2enthalpy_snwWat            ! convert temperature to liq+ice enthalpy for a snow layer
+  USE convertEnthalpyTemp_module,only:T2enthalpy_snwWat            ! convert temperature to liq+ice enthalpy for a snow layer
   USE tol4ida_module,only:popTol4ida                        ! populate tolerances
   USE eval8summaWithPrime_module,only:eval8summaWithPrime   ! get the fluxes and residuals
   USE summaSolve4ida_module,only:summaSolve4ida             ! solve DAE by IDA
@@ -181,21 +181,21 @@ subroutine systemSolv(&
   logical(lgt),intent(in)         :: computNrgBalance              ! flag to compute energy balance
   ! input/output: data structures
   type(zLookup_device),intent(in)        :: lookup_data                   ! lookup tables
-  type(type_data_device),intent(in)          :: type_data                     ! type of vegetation and soil
-  type(attr_data_device),intent(in)          :: attr_data                     ! spatial attributes
-  type(forc_data_device),intent(in)          :: forc_data                     ! model forcing data
-  type(mpar_data_device),intent(in)    :: mpar_data                     ! model parameters
-  type(indx_data_device),intent(inout) :: indx_data                     ! indices for a local HRU
-  type(prog_data_device),intent(inout) :: prog_data                     ! prognostic variables for a local HRU
-  type(diag_data_device),intent(inout) :: diag_data                     ! diagnostic variables for a local HRU
-  type(flux_data_device),intent(inout) :: flux_temp                     ! model fluxes for a local HRU
-  type(bvar_data_device),intent(in)    :: bvar_data                     ! model variables for the local basin
+  type(var_i_device),intent(in)          :: type_data                     ! type of vegetation and soil
+  type(var_d_device),intent(in)          :: attr_data                     ! spatial attributes
+  type(var_d_device),intent(in)          :: forc_data                     ! model forcing data
+  type(var_dlength_device),intent(in)    :: mpar_data                     ! model parameters
+  type(var_ilength_device),intent(inout) :: indx_data                     ! indices for a local HRU
+  type(var_dlength_device),intent(inout) :: prog_data                     ! prognostic variables for a local HRU
+  type(var_dlength_device),intent(inout) :: diag_data                     ! diagnostic variables for a local HRU
+  type(var_dlength_index_device),intent(inout) :: flux_temp                     ! model fluxes for a local HRU
+  type(var_dlength_device),intent(in)    :: bvar_data                     ! model variables for the local basin
   type(model_options),intent(in)  :: model_decisions(:)            ! model decisions
   type(decisions_device) :: decisions
   type(veg_parameters) :: veg_param
   real(rkind),intent(in),device          :: stateVecInit(:,:)               ! initial state vector (mixed units)
   ! output
-  type(deriv_data_device),intent(inout) :: deriv_data                    ! derivatives in model fluxes w.r.t. relevant state variables
+  type(var_dlength_device),intent(inout) :: deriv_data                    ! derivatives in model fluxes w.r.t. relevant state variables
   integer(i4b),intent(inout),device      :: ixSaturation(:)                  ! index of the lowest saturated layer (NOTE: only computed on the first iteration)
   real(rkind),intent(out),device         :: stateVecTrial(:,:)              ! trial state vector (mixed units)
   real(rkind),intent(out),device         :: stateVecPrime(:,:)              ! trial state vector (mixed units)
@@ -230,7 +230,7 @@ subroutine systemSolv(&
   ! ------------------------------------------------------------------------------------------------------
   logical(lgt),parameter          :: forceFullMatrix=.true.       ! flag to force the use of the full Jacobian matrix
   integer(i4b)                    :: ixMatrix                      ! form of matrix (band diagonal or full matrix)
-  type(flux_data_device)               :: flux_init                     ! model fluxes at the start of the time step
+  type(var_dlength_index_device)               :: flux_init                     ! model fluxes at the start of the time step
   real(rkind),allocatable,device         :: dBaseflow_dMatric(:,:,:)        ! derivative in baseflow w.r.t. matric head (s-1)  ! NOTE: allocatable, since not always needed
   real(rkind),device                     :: stateVecNew(nState,nGRU)           ! new state vector (mixed units)
   real(rkind),device                     :: fluxVec0(nState,nGRU)              ! flux vector (mixed units)
@@ -242,15 +242,15 @@ subroutine systemSolv(&
   ! ida variables
   real(rkind),device                     :: atol(nState,nGRU)                  ! absolute tolerance ida
   real(rkind),device                     :: rtol(nState,nGRU)                  ! relative tolerance ida
-  type(flux_data_device)               :: flux_sum                      ! sum of fluxes model fluxes for a local HRU over a dt_cur
+  type(var_dlength_index_device)               :: flux_sum                      ! sum of fluxes model fluxes for a local HRU over a dt_cur
   real(rkind), allocatable,device        :: mLayerCmpress_sum(:,:)          ! sum of compression of the soil matrix
   ! ida solver variables outputted if use eval8summaWithPrime (not used here, just inside ida solver)
   logical(lgt)                    :: firstSplitOper0               ! flag to indicate if we are processing the first flux call in a splitting operation, changed inside eval8summaWithPrime
   real(rkind),device                     :: scalarCanopyTempPrime(nGRU)         ! prime value for temperature of the vegetation canopy (K s-1)
   real(rkind),device                     :: scalarCanopyWatPrime(nGRU)          ! prime value for total water content of the vegetation canopy (kg m-2 s-1)
-  real(rkind),device                     :: mLayerTempPrime(indx_data%nSoil+maxSnowLayers,nGRU)      ! prime vector of temperature of each snow and soil layer (K s-1)
+  real(rkind),device, allocatable        :: mLayerTempPrime(:,:)      ! prime vector of temperature of each snow and soil layer (K s-1)
   real(rkind),device, allocatable        :: mLayerMatricHeadPrime(:,:)      ! prime vector of matric head of each snow and soil layer (m s-1)
-  real(rkind),device                     :: mLayerVolFracWatPrime(indx_data%nSoil+maxSnowLayers,nGRU)! prime vector of volumetric total water content of each snow and soil layer (s-1)
+  real(rkind),device, allocatable        :: mLayerVolFracWatPrime(:,:)! prime vector of volumetric total water content of each snow and soil layer (s-1)
   ! kinsol and homegrown solver variables
   real(rkind),device                     :: fScale(nState,nGRU)                ! characteristic scale of the function evaluations (mixed units)
   real(rkind),device                     :: xScale(nState,nGRU)                ! characteristic scale of the state vector (mixed units)
@@ -264,9 +264,9 @@ subroutine systemSolv(&
   logical(lgt)                    :: converged                     ! convergence flag homegrown solver
   logical(lgt), parameter         :: post_massCons=.false.         ! “perfectly” conserve mass by pushing the errors into the states, turn off for now to agree with SUNDIALS
   ! class objects for call to summaSolve4homegrown
-  type(in_type_summaSolve4homegrown)  :: in_SS4HG  ! object for intent(in)  summaSolve4homegrown arguments
-  type(io_type_summaSolve4homegrown)  :: io_SS4HG  ! object for intent(io)  summaSolve4homegrown arguments
-  type(out_type_summaSolve4homegrown) :: out_SS4HG ! object for intent(out) summaSolve4homegrown arguments
+  type(in_type_summaSolv4homegrown)  :: in_SS4HG  ! object for intent(in)  summaSolve4homegrown arguments
+  type(io_type_summaSolv4homegrown)  :: io_SS4HG  ! object for intent(io)  summaSolve4homegrown arguments
+  type(out_type_summaSolv4homegrown) :: out_SS4HG ! object for intent(out) summaSolve4homegrown arguments
   ! flags
   logical(lgt) :: return_flag ! flag for handling systemSolv returns trigerred from internal subroutines 
   logical(lgt) :: exit_flag   ! flag for handling loop exit statements trigerred from internal subroutines 
@@ -343,13 +343,15 @@ contains
  end subroutine initialize_systemSolv
 
  subroutine allocate_memory
+  integer(i4b) :: nSoil
   ! ** Allocate arrays used in systemSolv subroutine **
   associate(&
   !  nSnow             => indx_data%var(iLookINDEX%nSnow)%dat(1)              ,& ! intent(in): [i4b] number of snow layers
-   nSoil             => indx_data%nSoil              ,& ! intent(in): [i4b] number of soil layers
+   nSoil_             => indx_data%var(iLookINDEX%nSoil)%dat(1,:)              ,& ! intent(in): [i4b] number of soil layers
    ixNumericalMethod => model_decisions(iLookDECISIONS%num_method)%iDecision,& ! intent(in): [i4b] choice of numerical solver
    ixGroundwater     => model_decisions(iLookDECISIONS%groundwatr)%iDecision & ! intent(in): [i4b] groundwater parameterization
    &)
+   nSoil = maxval(nSoil_)
    ! allocate space for the model fluxes at the start of the time step
    call allocate_device_flux_prev(flux_init,nSoil,nGRU)
    if (err/=0) then; err=20; message=trim(message)//trim(cmessage); return_flag=.true.; return; end if
@@ -362,6 +364,8 @@ contains
      allocate( mLayerCmpress_sum(1,nGRU) )     ! allocate zero-length dimensions to avoid passing around an unallocated matrix
      allocate( mLayerMatricHeadPrime(1,nGRU) ) ! allocate zero-length dimensions to avoid passing around an unallocated matrix
    end if
+   allocate(mLayerVolFracWatPrime(nSoil+maxSnowLayers,nGRU))
+   allocate(mLayerTempPrime(nSoil+maxSnowLayers,nGRU))
 
    ! allocate space for the baseflow derivatives
    ! NOTE: needs allocation because only used when baseflow sinks are active
@@ -399,15 +403,15 @@ logical(lgt),device :: tooMuchMelt_d
 
   ! check the need to merge snow layers
   associate(&
-   nSnow            => indx_data%nSnow        ,& ! intent(in): [i4b]   number of snow layers
-   mLayerVolFracIce => prog_data%mLayerVolFracIce ,& ! intent(in): [dp(:)] volumetric fraction of ice (-)
-   mLayerVolFracLiq => prog_data%mLayerVolFracLiq ,& ! intent(in): [dp(:)] volumetric fraction of liquid water (-)
-   mLayerTemp       => prog_data%mLayerTemp       ,& ! intent(in): [dp(:)] temperature of each snow/soil layer (K)
-   snowfrz_scale    => mpar_data%snowfrz_scale_ & ! intent(in): [dp]    scaling parameter for the snow freezing curve (K-1)
+   nSnow            => indx_data%var(iLookINDEX%nSnow)%dat(1,:)        ,& ! intent(in): [i4b]   number of snow layers
+   mLayerVolFracIce => prog_data%var(iLookPROG%mLayerVolFracIce)%dat ,& ! intent(in): [dp(:)] volumetric fraction of ice (-)
+   mLayerVolFracLiq => prog_data%var(iLookPROG%mLayerVolFracLiq)%dat ,& ! intent(in): [dp(:)] volumetric fraction of liquid water (-)
+   mLayerTemp       => prog_data%var(iLookPROG%mLayerTemp)%dat       ,& ! intent(in): [dp(:)] temperature of each snow/soil layer (K)
+   snowfrz_scale    => mpar_data%var(iLookPARAM%snowfrz_scale)%dat(1,:) & ! intent(in): [dp]    scaling parameter for the snow freezing curve (K-1)
    &)
    tooMuchMelt_d = tooMuchMelt
    call checkMerge_kernel<<<blocks,threads>>>(nGRU,nSnow,mLayerVolFracIce,mLayerVolFracLiq,&
-   mLayerTemp,flux_init%data,flux_init%ixMLayerNrgFlux_start,flux_init%ixMLayerNrgFlux_end,&
+   mLayerTemp,flux_init%dat,flux_init%var(iLookFLUX%MLayerNrgFlux)%ixStart,flux_init%var(iLookFLUX%MLayerNrgFlux)%ixEnd,&
    snowfrz_scale,dt_cur,tooMuchMelt_d)
    tooMuchMelt = tooMuchMelt_d
    if (tooMuchMelt) then
@@ -418,26 +422,29 @@ logical(lgt),device :: tooMuchMelt_d
  end subroutine initial_function_evaluations
 
  subroutine initial_flux_and_residual_vectors_prime
+  integer(i4b) :: nSoil
 #ifdef SUNDIALS_ACTIVE
   ! ** Compute initial flux and residual vectors ** 
   ! Note: Need this extra subroutine to handle the case of enthalpy as a state variable, currently only implemented in the prime version
   !       If we implement it in the regular version, we can remove this subroutine
   associate(&
-   nSnow            => indx_data%nSnow                  , & ! intent(in):    [i4b]   number of snow layers
-   nSoil            => indx_data%nSoil                  , & ! intent(in):    [i4b]   number of soil layers
-   scalarCanopyEnthalpy => prog_data%scalarCanopyEnthalpy, & ! intent(inout): [dp]    enthalpy of the vegetation canopy (J m-2)
-   scalarCanopyTemp => prog_data%scalarCanopyTemp        , & ! intent(inout): [dp]    temperature of the vegetation canopy (K)
-   scalarCanopyWat  => prog_data%scalarCanopyWat         , & ! intent(inout): [dp]    total water content of the vegetation canopy (kg m-2)
-   mLayerTemp       => prog_data%mLayerTemp                 , & ! intent(inout): [dp(:)] temperature of each snow/soil layer (K)
-   mLayerMatricHead => prog_data%mLayerMatricHead             & ! intent(out):   [dp(:)] matric head (m) 
+   nSnow            => indx_data%var(iLookINDEX%nSnow)%dat(1,:)                  , & ! intent(in):    [i4b]   number of snow layers
+   nSoil_            => indx_data%var(iLookINDEX%nSoil)%dat(1,:)                  , & ! intent(in):    [i4b]   number of soil layers
+   nLayers => indx_data%var(iLookINDEX%nLayers)%dat(1,:), &
+   scalarCanopyEnthalpy => prog_data%var(iLookPROG%scalarCanopyEnthalpy)%dat(1,:), & ! intent(inout): [dp]    enthalpy of the vegetation canopy (J m-2)
+   scalarCanopyTemp => prog_data%var(iLookPROG%scalarCanopyTemp)%dat(1,:)        , & ! intent(inout): [dp]    temperature of the vegetation canopy (K)
+   scalarCanopyWat  => prog_data%var(iLookPROG%scalarCanopyWat)%dat(1,:)         , & ! intent(inout): [dp]    total water content of the vegetation canopy (kg m-2)
+   mLayerTemp       => prog_data%var(iLookPROG%mLayerTemp)%dat                 , & ! intent(inout): [dp(:)] temperature of each snow/soil layer (K)
+   mLayerMatricHead => prog_data%var(iLookPROG%mLayerMatricHead)%dat             & ! intent(out):   [dp(:)] matric head (m) 
    &)
+   nSoil = maxval(nSoil_)
    call eval8summaWithPrime(&
    nGRU, &
                     ! input: model control
                     dt,                      & ! intent(in):    length of the entire time step (seconds) for drainage pond rate
-                    indx_data%nSnow,                   & ! intent(in):    number of snow layers
+                    nSnow,                   & ! intent(in):    number of snow layers
                     nSoil,                   & ! intent(in):    number of soil layers
-                    indx_data%nLayers,                 & ! intent(in):    total number of layers
+                    nLayers,                 & ! intent(in):    total number of layers
                     .false.,                 & ! intent(in):    not inside Sundials solver                    
                     firstSubStep,            & ! intent(in):    flag to indicate if we are processing the first sub-step
                     firstFluxCall,           & ! intent(inout): flag to indicate if we are processing the first flux call
@@ -510,12 +517,12 @@ logical(lgt),device :: tooMuchMelt_d
   if (err/=0) then; message=trim(message)//trim(cmessage); return; end if  ! check for errors
 
   layerGeometry: associate(&
-   nSnow => indx_data%nSnow,& ! intent(in): [i4b] number of snow layers
-   nSoil => indx_data%nSoil & ! intent(in): [i4b] number of soil layers
+   nSnow => indx_data%var(iLookINDEX%nSnow)%dat(1,:),& ! intent(in): [i4b] number of snow layers
+   nSoil => indx_data%var(iLookINDEX%nSoil)%dat(1,:) & ! intent(in): [i4b] number of soil layers
    )
 
    ! allocate space for the temporary flux_sum structure
-   call allocate_device_flux_prev(flux_sum,nSoil,nGRU)
+   call allocate_device_flux_prev(flux_sum,maxval(nSoil),nGRU)
    if (err/=0) then; err=20; message=trim(message)//trim(cmessage); return; end if
 
    ! initialize flux_sum
@@ -536,7 +543,7 @@ logical(lgt),device :: tooMuchMelt_d
                        atol,                    & ! intent(in):    absolute tolerance
                        rtol,                    & ! intent(in):    relative tolerance
                        nSnow,                   & ! intent(in):    number of snow layers
-                       nSoil,                   & ! intent(in):    number of soil layers
+                       maxval(nSoil),                   & ! intent(in):    number of soil layers
                        nLayers,                 & ! intent(in):    number of snow+soil layers
                        nState,                  & ! intent(in):    number of state variables in the current subset
                        ixMatrix,                & ! intent(in):    type of matrix (dense or banded)
@@ -595,12 +602,14 @@ logical(lgt),device :: tooMuchMelt_d
 
    ! compute the total change in storage associated with compression of the soil matrix (kg m-2)
    soilVars: associate(&
+   nSnow => indx_data%var(iLookINDEX%nSnow)%dat(1,:), &
+   nLayers => indx_data%var(iLookINDEX%nLayers)%dat(1,:), &
     ! layer geometry
-    mLayerDepth        => prog_data%mLayerDepth          ,& ! depth of each layer in the snow-soil sub-domain (m)
-    mLayerCompress     => diag_data%mLayerCompress       ,& ! change in storage associated with compression of the soil matrix (-)
-    scalarSoilCompress => diag_data%scalarSoilCompress & ! total change in storage associated with compression of the soil matrix (kg m-2 s-1)
+    mLayerDepth        => prog_data%var(iLookPROG%mLayerDepth)%dat          ,& ! depth of each layer in the snow-soil sub-domain (m)
+    mLayerCompress     => diag_data%var(iLookDIAG%mLayerCompress)%dat       ,& ! change in storage associated with compression of the soil matrix (-)
+    scalarSoilCompress => diag_data%var(iLookDIAG%scalarSoilCompress)%dat(1,:) & ! total change in storage associated with compression of the soil matrix (kg m-2 s-1)
     )
-    call update_soilCompres_kernel<<<blocks,threads>>>(nGRU,indx_data%nSnow,indx_data%nLayers,&
+    call update_soilCompres_kernel<<<blocks,threads>>>(nGRU,nSnow,nLayers,&
         mLayerCompress,mLayerCmpress_sum,dt_cur,&
         scalarSoilCompress,mLayerDepth)
    end associate soilVars
@@ -683,7 +692,7 @@ attributes(device) subroutine checkMerge(nSnow,mLayerVolFracIce,mLayerVolFracLiq
   mLayerTemp,mLayerNrgFlux, &
   snowfrz_scale, dt_cur, &
   tooMuchMelt)
-  USE enthalpyTemp_module,only:T2enthalpy_snwWat            ! convert temperature to liq+ice enthalpy for a snow layer
+  USE convertEnthalpyTemp_module,only:T2enthalpy_snwWat            ! convert temperature to liq+ice enthalpy for a snow layer
   implicit none
   integer(i4b),intent(in) :: nSnow
   real(rkind),intent(in) :: mLayerVolFracIce(:),mLayerVolFracLiq(:)

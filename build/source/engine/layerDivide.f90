@@ -21,7 +21,7 @@
 module layerDivide_module
 
 ! variable types
-USE nrtype
+use nr_type
 
 ! physical constants
 USE multiconst,only:&
@@ -106,11 +106,11 @@ contains
  integer(i4b),intent(in) :: nGRU
  logical(lgt),intent(in) :: tooMuchMelt
  type(decisions_device),intent(in)  :: model_decisions     ! model decisions
- type(mpar_data_device),intent(in)    :: mpar_data              ! model parameters
- type(indx_data_device),intent(inout) :: indx_data              ! type of each layer
- type(prog_data_device),intent(inout) :: prog_data              ! model prognostic variables for a local HRU
- type(diag_data_device),intent(inout) :: diag_data              ! model diagnostic variables for a local HRU
- type(flux_data_device),intent(inout) :: flux_data              ! model flux variables
+ type(var_dlength_device),intent(in)    :: mpar_data              ! model parameters
+ type(var_ilength_device),intent(inout) :: indx_data              ! type of each layer
+ type(var_dlength_device),intent(inout) :: prog_data              ! model prognostic variables for a local HRU
+ type(var_dlength_device),intent(inout) :: diag_data              ! model diagnostic variables for a local HRU
+ type(var_dlength_index_device),intent(inout) :: flux_data              ! model flux variables
  ! output
  logical(lgt),intent(out),device        :: divideLayer(:)            ! flag to denote that a layer was divided
  integer(i4b),intent(out)        :: err                    ! error code
@@ -152,19 +152,30 @@ contains
  associate(&
  ! model decisions
  ix_snowLayers          => model_decisions%snowLayers, & ! decision for snow combination
+ nSnow => indx_data%var(iLookINDEX%nSnow)%dat(1,:), &
+ nSoil => indx_data%var(iLookINDEX%nSoil)%dat(1,:), &
+ nLayers => indx_data%var(iLookINDEX%nLayers)%dat(1,:), &
+ Frad_vis => mpar_data%var(iLookPARAM%Frad_vis)%dat(1,:), &
+ albedoMax => mpar_data%var(iLookPARAM%albedoMax)%dat(1,:), &
+ albedoMaxVisible => mpar_data%var(iLookPARAM%albedoMaxVisible)%dat(1,:), &
+ albedoMaxNearIR => mpar_data%var(iLookPARAM%albedoMaxNearIR)%dat(1,:), &
  ! model parameters (compute layer temperature)
- fc_param               => mpar_data%snowfrz_scale_,       & ! freezing curve parameter for snow (K-1)
+ fc_param               => mpar_data%var(iLookPARAM%snowfrz_scale)%dat(1,:),       & ! freezing curve parameter for snow (K-1)
+ !
+ scalarSnowAlbedo => prog_data%var(iLookPROG%scalarSnowAlbedo)%dat(1,:), &
+  scalarSnowDepth => prog_data%var(iLookPROG%scalarSnowDepth)%dat(1,:), &
+  scalarSWE => prog_data%var(iLookPROG%scalarSWE)%dat(1,:), &
  ! model parameters (control the depth of snow layers)
- zmax                   => mpar_data%zmax_,                & ! maximum layer depth (m)
- zminLayer1             => mpar_data%zminLayer1_,          & ! minimum layer depth for the 1st (top) layer (m)
- zmaxLayer1_lower       => mpar_data%zmaxLayer1_lower_,    & ! maximum layer depth for the 1st (top) layer when only 1 layer (m)
- zmaxLayer2_lower       => mpar_data%zmaxLayer2_lower_,    & ! maximum layer depth for the 2nd layer when only 2 layers (m)
- zmaxLayer3_lower       => mpar_data%zmaxLayer3_lower_,    & ! maximum layer depth for the 3rd layer when only 3 layers (m)
- zmaxLayer4_lower       => mpar_data%zmaxLayer4_lower_,    & ! maximum layer depth for the 4th layer when only 4 layers (m)
- zmaxLayer1_upper       => mpar_data%zmaxLayer1_upper_,    & ! maximum layer depth for the 1st (top) layer when > 1 layer (m)
- zmaxLayer2_upper       => mpar_data%zmaxLayer2_upper_,    & ! maximum layer depth for the 2nd layer when > 2 layers (m)
- zmaxLayer3_upper       => mpar_data%zmaxLayer3_upper_,    & ! maximum layer depth for the 3rd layer when > 3 layers (m)
- zmaxLayer4_upper       => mpar_data%zmaxLayer4_upper_    & ! maximum layer depth for the 4th layer when > 4 layers (m)
+ zmax                   => mpar_data%var(iLookPARAM%zmax)%dat(1,:),                & ! maximum layer depth (m)
+ zminLayer1             => mpar_data%var(iLookPARAM%zminLayer1)%dat(1,:),          & ! minimum layer depth for the 1st (top) layer (m)
+ zmaxLayer1_lower       => mpar_data%var(iLookPARAM%zmaxLayer1_lower)%dat(1,:),    & ! maximum layer depth for the 1st (top) layer when only 1 layer (m)
+ zmaxLayer2_lower       => mpar_data%var(iLookPARAM%zmaxLayer2_lower)%dat(1,:),    & ! maximum layer depth for the 2nd layer when only 2 layers (m)
+ zmaxLayer3_lower       => mpar_data%var(iLookPARAM%zmaxLayer3_lower)%dat(1,:),    & ! maximum layer depth for the 3rd layer when only 3 layers (m)
+ zmaxLayer4_lower       => mpar_data%var(iLookPARAM%zmaxLayer4_lower)%dat(1,:),    & ! maximum layer depth for the 4th layer when only 4 layers (m)
+ zmaxLayer1_upper       => mpar_data%var(iLookPARAM%zmaxLayer1_upper)%dat(1,:),    & ! maximum layer depth for the 1st (top) layer when > 1 layer (m)
+ zmaxLayer2_upper       => mpar_data%var(iLookPARAM%zmaxLayer2_upper)%dat(1,:),    & ! maximum layer depth for the 2nd layer when > 2 layers (m)
+ zmaxLayer3_upper       => mpar_data%var(iLookPARAM%zmaxLayer3_upper)%dat(1,:),    & ! maximum layer depth for the 3rd layer when > 3 layers (m)
+ zmaxLayer4_upper       => mpar_data%var(iLookPARAM%zmaxLayer4_upper)%dat(1,:)    & ! maximum layer depth for the 4th layer when > 4 layers (m)
  ! diagnostic scalar variables
 !  scalarSnowfall         => flux_data%var(iLookFLUX%scalarSnowfall)%dat(1),       & ! snowfall flux (kg m-2 s-1)
 !  scalarSnowfallTemp     => diag_data%var(iLookDIAG%scalarSnowfallTemp)%dat(1),   & ! computed temperature of fresh snow (K)
@@ -186,29 +197,29 @@ contains
 !  nSoil   = indx_data%var(iLookINDEX%nSoil)%dat(1)
 !  nLayers = indx_data%var(iLookINDEX%nLayers)%dat(1)
 
-    call layerDivide_kernel<<<blocks,threads>>>(nGRU,prog_data%mLayerTemp,prog_data%mLayerVolFracIce, prog_data%mLayerVolFracLiq, prog_data%mLayerVolFracWat, &
-  prog_data%mLayerEnthalpy, prog_data%mLayerDepth, prog_data%mLayerHeight, prog_data%iLayerHeight, &
-  indx_data%nLayers, &
-  diag_data%mLayerVolHtCapBulk, diag_data%mLayerCm, diag_data%mLayerThermalC, diag_data%iLayerThermalC, &
-    diag_data%mLayerEnthTemp, diag_data%mLayerFracLiqSnow, diag_data%mLayerThetaResid, diag_data%mLayerPoreSpace, &
-    diag_data%mLayerMeltFreeze, diag_data%mLayerVolFracAir, diag_data%balanceLayerNrg, diag_data%balanceLayerMass, &
-    flux_data%data, &
-    flux_data%ixiLayerConductiveFlux_start,flux_data%ixiLayerConductiveFlux_end, flux_data%ixiLayerAdvectiveFlux_start,flux_data%ixiLayerAdvectiveFlux_end, &
-  flux_data%ixiLayerNrgFlux_start,flux_data%ixiLayerNrgFlux_end, flux_data%ixmLayerNrgFlux_start,flux_data%ixmLayerNrgFlux_end, &
-  flux_data%ixiLayerLiqFluxSnow_start,flux_data%ixiLayerLiqFluxSnow_end,flux_data%ixmLayerLiqFluxSnow_start,flux_data%ixmLayerLiqFluxSnow_end, &
-  indx_data%layerType, indx_data%ixHydType, &
-  indx_data%ixSnowSoilNrg, indx_data%ixSnowOnlyNrg, &
-  indx_data%ixSnowSoilHyd, indx_data%ixSnowOnlyHyd, &
-  indx_data%ixNrgLayer, indx_data%ixHydLayer, indx_data%nSnow, &
+    call layerDivide_kernel<<<blocks,threads>>>(nGRU,prog_data%var(iLookPROG%mLayerTemp)%dat,prog_data%var(iLookPROG%mLayerVolFracIce)%dat, prog_data%var(iLookPROG%mLayerVolFracLiq)%dat, prog_data%var(iLookPROG%mLayerVolFracWat)%dat, &
+  prog_data%var(iLookPROG%mLayerEnthalpy)%dat, prog_data%var(iLookPROG%mLayerDepth)%dat, prog_data%var(iLookPROG%mLayerHeight)%dat, prog_data%var(iLookPROG%iLayerHeight)%dat, &
+  nLayers, &
+  diag_data%var(iLookDIAG%mLayerVolHtCapBulk)%dat, diag_data%var(iLookDIAG%mLayerCm)%dat, diag_data%var(iLookDIAG%mLayerThermalC)%dat, diag_data%var(iLookDIAG%iLayerThermalC)%dat, &
+    diag_data%var(iLookDIAG%mLayerEnthTemp)%dat, diag_data%var(iLookDIAG%mLayerFracLiqSnow)%dat, diag_data%var(iLookDIAG%mLayerThetaResid)%dat, diag_data%var(iLookDIAG%mLayerPoreSpace)%dat, &
+    diag_data%var(iLookDIAG%mLayerMeltFreeze)%dat, diag_data%var(iLookDIAG%mLayerVolFracAir)%dat, diag_data%var(iLookDIAG%balanceLayerNrg)%dat, diag_data%var(iLookDIAG%balanceLayerMass)%dat, &
+    flux_data%dat, &
+    flux_data%var(iLookFLUX%iLayerConductiveFlux)%ixStart,flux_data%var(iLookFLUX%iLayerConductiveFlux)%ixEnd, flux_data%var(iLookFLUX%iLayerAdvectiveFlux)%ixStart,flux_data%var(iLookFLUX%iLayerAdvectiveFlux)%ixEnd, &
+  flux_data%var(iLookFLUX%iLayerNrgFlux)%ixStart,flux_data%var(iLookFLUX%iLayerNrgFlux)%ixEnd, flux_data%var(iLookFLUX%mLayerNrgFlux)%ixStart,flux_data%var(iLookFLUX%mLayerNrgFlux)%ixEnd, &
+  flux_data%var(iLookFLUX%iLayerLiqFluxSnow)%ixStart,flux_data%var(iLookFLUX%iLayerLiqFluxSnow)%ixEnd,flux_data%var(iLookFLUX%mLayerLiqFluxSnow)%ixStart,flux_data%var(iLookFLUX%mLayerLiqFluxSnow)%ixEnd, &
+  indx_data%var(iLookINDEX%layerType)%dat, indx_data%var(iLookINDEX%ixHydType)%dat, &
+  indx_data%var(iLookINDEX%ixSnowSoilNrg)%dat, indx_data%var(iLookINDEX%ixSnowOnlyNrg)%dat, &
+  indx_data%var(iLookINDEX%ixSnowSoilHyd)%dat, indx_data%var(iLookINDEX%ixSnowOnlyHyd)%dat, &
+  indx_data%var(iLookINDEX%ixNrgLayer)%dat, indx_data%var(iLookINDEX%ixHydLayer)%dat, nSnow, &
   divideLayer, ix_snowLayers, zMax, &
   zmaxLayer1_lower, zmaxLayer2_lower, zmaxLayer3_lower, zmaxLayer4_lower, &
   zmaxLayer1_upper, zmaxLayer2_upper, zmaxLayer3_upper, zmaxLayer4_upper, &
   maxSnowLayers, veryBig, &
   model_decisions%canopySrad, model_decisions%alb_method,&
-  mpar_data%albedoMax_, mpar_data%albedoMaxVisible_, mpar_data%albedoMaxNearIR_, &
-  prog_data%spectralSnowAlbedoDiffuse, diag_data%spectralSnowAlbedoDirect, prog_data%scalarSnowAlbedo, &
-  prog_data%scalarSnowDepth, prog_data%scalarSWE, &
-  fc_param, mpar_data%Frad_vis_,indx_data%nSoil,tooMuchMelt)
+  albedoMax, albedoMaxVisible, albedoMaxNearIR, &
+  prog_data%var(iLookPROG%spectralSnowAlbedoDiffuse)%dat, diag_data%var(iLookDIAG%spectralSnowAlbedoDirect)%dat, scalarSnowAlbedo, &
+  scalarSnowDepth, scalarSWE, &
+  fc_param, Frad_vis,nSoil,tooMuchMelt)
 
  ! end associate variables in data structure
  end associate
@@ -268,7 +279,7 @@ contains
   real(rkind),intent(inout) :: spectralSnowAlbedoDiffuse(:,:), spectralSnowAlbedoDirect(:,:), scalarSnowAlbedo(:)
   real(rkind),intent(inout) :: scalarSnowDepth(:), scalarSWE(:)
   real(rkind),intent(in) :: fc_param(:), Frad_vis(:)
-  integer(i4b),intent(in),value :: nSoil
+  integer(i4b),intent(in) :: nSoil(:)
   logical(lgt),intent(in),value :: tooMuchMelt
 
 
@@ -295,7 +306,7 @@ contains
   albedoMax(iGRU), albedoMaxVisible(iGRU), albedoMaxNearIR(iGRU), &
   spectralSnowAlbedoDiffuse(:,iGRU), spectralSnowAlbedoDirect(:,iGRU), scalarSnowAlbedo(iGRU), &
   scalarSnowDepth(iGRU), scalarSWE(iGRU), &
-  fc_param(iGRU), Frad_vis(iGRU),nSoil,tooMuchMelt)
+  fc_param(iGRU), Frad_vis(iGRU),nSoil(iGRU),tooMuchMelt)
  end subroutine
 
  attributes(device) subroutine layerDivide_device(mLayerTemp, mLayerVolFracIce, mLayerVolFracLiq, mLayerVolFracWat, &

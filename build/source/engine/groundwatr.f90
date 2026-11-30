@@ -21,7 +21,7 @@
 module groundwatr_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! model constants
 USE multiconst,only:iden_water   ! density of water (kg m-3)
@@ -109,12 +109,12 @@ subroutine groundwatr(&
   logical(lgt) :: getSatDepth
   real(rkind),device :: mLayerVolFracLiqTrial(:,:), mLayerVolFracIceTrial(:,:)
   ! input-output: data structures
-  type(attr_data_device),intent(in)                 :: attr_data         ! spatial attributes
-  type(mpar_data_device),intent(in)           :: mpar_data         ! model parameters
-  type(prog_data_device),intent(in)           :: prog_data         ! prognostic variables for a local HRU
-  type(diag_data_device),intent(in)           :: diag_data         ! diagnostic variables for a local HRU
-  type(flux_data_device),intent(inout)        :: flux_data         ! model fluxes for a local HRU
-  type(deriv_data_device),intent(in) :: deriv_data
+  type(var_d_device),intent(in)                 :: attr_data         ! spatial attributes
+  type(var_dlength_device),intent(in)           :: mpar_data         ! model parameters
+  type(var_dlength_device),intent(in)           :: prog_data         ! prognostic variables for a local HRU
+  type(var_dlength_device),intent(in)           :: diag_data         ! diagnostic variables for a local HRU
+  type(var_dlength_index_device),intent(inout)        :: flux_data         ! model fluxes for a local HRU
+  type(var_dlength_device),intent(in) :: deriv_data
   ! input-output: baseflow
   integer(i4b),device :: ixSaturation(:)
   ! output: baseflow and error control
@@ -140,31 +140,31 @@ subroutine groundwatr(&
     ! nLayers             => in_groundwatr % nLayers,                            & ! intent(in):    [i4b] total number of layers
     ! getSatDepth         => in_groundwatr % firstFluxCall,                      & ! intent(in):    [lgt] logical flag to compute index of the lowest saturated layer
     ! input: state and diagnostic variables
-    mLayerdTheta_dPsi   => deriv_data%mLayerdTheta_dPsi_m,                  & ! intent(in):    [dp] derivative in the soil water characteristic w.r.t. matric head in each layer (m-1)
+    mLayerdTheta_dPsi   => deriv_data%var(iLookDERIV%mLayerdTheta_dPsi)%dat,                  & ! intent(in):    [dp] derivative in the soil water characteristic w.r.t. matric head in each layer (m-1)
     ! input: baseflow parameters
-    zScale_TOPMODEL         => mpar_data%zScale_TOPMODEL_,         & ! intent(in):  [dp]    TOPMODEL exponent (-)
-    kAnisotropic            => mpar_data%kAnisotropic_,            & ! intent(in):  [dp]    anisotropy factor for lateral hydraulic conductivity (-
-    fieldCapacity       => mpar_data%fieldCapacity_,     & ! intent(in):    [dp] field capacity (-)
-    theta_sat           => mpar_data%theta_sat_,            & ! intent(in):    [dp] soil porosity (-)
+    zScale_TOPMODEL         => mpar_data%var(iLookPARAM%zScale_TOPMODEL)%dat(1,:),         & ! intent(in):  [dp]    TOPMODEL exponent (-)
+    kAnisotropic            => mpar_data%var(iLookPARAM%kAnisotropic)%dat(1,:),            & ! intent(in):  [dp]    anisotropy factor for lateral hydraulic conductivity (-
+    fieldCapacity       => mpar_data%var(iLookPARAM%fieldCapacity)%dat(1,:),     & ! intent(in):    [dp] field capacity (-)
+    theta_sat           => mpar_data%var(iLookPARAM%theta_sat)%dat,            & ! intent(in):    [dp] soil porosity (-)
     ! input-output: baseflow
     ! output: diagnostic variables
-    scalarExfiltration  => flux_data%ixScalarExfiltration, & ! intent(out):   [dp]    exfiltration from the soil profile (m s-1)
-    mLayerColumnOutflow_start => flux_data%ixmLayerColumnOutflow_start,   & ! intent(out):   [dp(:)] column outflow from each soil layer (m3 s-1)
-    mLayerColumnOutflow_end => flux_data%ixMLayerColumnOutflow_end, &
+    scalarExfiltration  => flux_data%var(iLookFLUX%ScalarExfiltration)%ixStart, & ! intent(out):   [dp]    exfiltration from the soil profile (m s-1)
+    mLayerColumnOutflow_start => flux_data%var(iLookFLUX%mLayerColumnOutflow)%ixStart,   & ! intent(out):   [dp(:)] column outflow from each soil layer (m3 s-1)
+    mLayerColumnOutflow_end => flux_data%var(iLookFLUX%MLayerColumnOutflow)%ixEnd, &
     ! output: baseflow
-    mLayerBaseflow_start      => flux_data%ixmLayerBaseflow_start,                    & ! intent(out):   [dp(:)]   baseflow from each soil layer (m s-1)
-    mLayerBaseflow_end => flux_data%ixMLayerBaseflow_end, &
+    mLayerBaseflow_start      => flux_data%var(iLookFLUX%mLayerBaseflow)%ixstart,                    & ! intent(out):   [dp(:)]   baseflow from each soil layer (m s-1)
+    mLayerBaseflow_end => flux_data%var(iLookFLUX%MLayerBaseflow)%ixend, &
     ! input: coordinate variables
-    soilDepth               => prog_data%iLayerHeight,       & ! intent(in):  [dp]    total soil depth (m)
-    mLayerDepth             => prog_data%mLayerDepth,& ! intent(in):  [dp(:)] depth of each soil layer (m)
+    soilDepth               => prog_data%var(iLookPROG%iLayerHeight)%dat,       & ! intent(in):  [dp]    total soil depth (m)
+    mLayerDepth             => prog_data%var(iLookPROG%mLayerDepth)%dat,& ! intent(in):  [dp(:)] depth of each soil layer (m)
     ! input: diagnostic variables
-    surfaceHydCond          => flux_data%ixmLayerSatHydCondMP_start,       & ! intent(in):  [dp]    saturated hydraulic conductivity at the surface (m s-1)
-    mLayerColumnInflow_start      => flux_data%ixmLayerColumnInflow_start,          & ! intent(in):  [dp(:)] inflow into each soil layer (m3/s)
-    mLayerColumnInflow_end => flux_data%ixMLayerColumnInflow_end, &
+    surfaceHydCond          => flux_data%var(iLookFLUX%mLayerSatHydCondMP)%ixStart,       & ! intent(in):  [dp]    saturated hydraulic conductivity at the surface (m s-1)
+    mLayerColumnInflow_start      => flux_data%var(iLookFLUX%mLayerColumnInflow)%ixStart,          & ! intent(in):  [dp(:)] inflow into each soil layer (m3/s)
+    mLayerColumnInflow_end => flux_data%var(iLookFLUX%MLayerColumnInflow)%ixEnd, &
     ! input: local attributes
-    HRUarea                 => attr_data%HRUarea,                         & ! intent(in):  [dp]    HRU area (m2)
-    tan_slope               => attr_data%tan_slope,                       & ! intent(in):  [dp]    tan water table slope, taken as tan local ground surface slope (-)
-    contourLength           => attr_data%contourLength,                   & ! intent(in):  [dp]    length of contour at downslope edge of HRU (m)
+    HRUarea                 => attr_data%var(iLookATTR%HRUarea)%dat,                         & ! intent(in):  [dp]    HRU area (m2)
+    tan_slope               => attr_data%var(iLookATTR%tan_slope)%dat,                       & ! intent(in):  [dp]    tan water table slope, taken as tan local ground surface slope (-)
+    contourLength           => attr_data%var(iLookATTR%contourLength)%dat,                   & ! intent(in):  [dp]    length of contour at downslope edge of HRU (m)
     ! output: error control
     err                 => out_groundwatr % err,                               & ! intent(out):   [i4b]       error code
     message             => out_groundwatr % cmessage                           & ! intent(out):   [character] error message
@@ -175,7 +175,7 @@ subroutine groundwatr(&
     call groundwatr_kernel<<<blocks,threads>>>(nGRU,getSatDepth,nSnow,nSoil,nLayers,&
   mLayerdTheta_dPsi,mLayerVolFracLiqTrial,mLayerVolFracIceTrial,&
   zScale_TOPMODEL,kAnisotropic,fieldCapacity,theta_sat,&
-  flux_data%data, &
+  flux_data%dat, &
   scalarExfiltration,mLayerColumnOutflow_start,mLayerColumnOutflow_end,mLayerBaseflow_start,mLayerBaseflow_end,&
   soilDepth,mLayerDepth,&
   surfaceHydCond,mLayerColumnInflow_start,mLayerColumnInflow_end,&

@@ -21,7 +21,7 @@
 module snwDensify_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! model constants
 USE multiconst,only:&

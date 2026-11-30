@@ -21,15 +21,15 @@
 module ssdNrgFlux_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! data types
 USE data_types,only:var_d               ! x%var(:)     [rkind]
 USE data_types,only:var_dlength         ! x%var(:)%dat [rkind]
 USE data_types,only:var_ilength         ! x%var(:)%dat [i4b]
-USE data_types,only:in_type_ssdNrgFlux  ! intent(in) arguments for ssdNrgFlux
-USE data_types,only:io_type_ssdNrgFlux  ! intent(inout) arguments for ssdNrgFlux
-USE data_types,only:out_type_ssdNrgFlux ! intent(out) arguments for ssdNrgFlux
+USE data_types,only:in_type_snowSoilNrgFlux  ! intent(in) arguments for ssdNrgFlux
+USE data_types,only:io_type_snowSoilNrgFlux  ! intent(inout) arguments for ssdNrgFlux
+USE data_types,only:out_type_snowSoilNrgFlux ! intent(out) arguments for ssdNrgFlux
 
 ! physical constants
 USE multiconst,only:&
@@ -100,15 +100,15 @@ subroutine ssdNrgFlux(&
   type(decisions_device) :: decisions
   real(rkind),device :: mLayerTempTrial(:,:)
   ! input-output: data structures
-  type(mpar_data_device),intent(in)            :: mpar_data              ! model parameters
-  type(indx_data_device),intent(in)            :: indx_data              ! state vector geometry
-  type(prog_data_device),intent(in)            :: prog_data              ! prognostic variables for a local HRU
-  type(diag_data_device),intent(in)            :: diag_data              ! diagnostic variables for a local HRU
-  type(flux_data_device),intent(inout)         :: flux_data              ! model fluxes for a local HRU
-  type(deriv_data_device),intent(inout) :: deriv_data
+  type(var_dlength_device),intent(in)            :: mpar_data              ! model parameters
+  type(var_ilength_device),intent(in)            :: indx_data              ! state vector geometry
+  type(var_dlength_device),intent(in)            :: prog_data              ! prognostic variables for a local HRU
+  type(var_dlength_device),intent(in)            :: diag_data              ! diagnostic variables for a local HRU
+  type(var_dlength_index_device),intent(inout)         :: flux_data              ! model fluxes for a local HRU
+  type(var_dlength_device),intent(inout) :: deriv_data
   ! input-output: derivatives
   ! output: fluxes and derivatives at all layer interfaces
-  type(out_type_ssdNrgFlux),intent(inout) :: out_ssdNrgFlux         ! output ssdNrgFlux arguments
+  type(out_type_snowSoilNrgFlux),intent(inout) :: out_ssdNrgFlux         ! output ssdNrgFlux arguments
   ! ------------------------------------------------------------------------------------------------------------------------------------------------------
   ! local variables
   !character(LEN=256)                  :: cmessage                   ! error message of downwind routine
@@ -135,46 +135,47 @@ subroutine ssdNrgFlux(&
   ! make association of local variables with information in the data structures
   associate(&
     ! input: model control
+    nSoil => indx_data%var(iLookINDEX%nSoil)%dat(1,:), &
     ! input: fluxes and derivatives at the upper boundary
-    groundNetFlux              => flux_data%ixScalarGroundNetNrgFlux,     & ! intent(in):    net energy flux for the ground surface (W m-2)
-    dGroundNetFlux_dGroundTemp => deriv_data%dGroundNetFlux_dGroundTemp, & ! intent(inout): derivative in net ground flux w.r.t. ground temperature (W m-2 K-1)
+    groundNetFlux              => flux_data%var(iLookFLUX%ScalarGroundNetNrgFlux)%ixStart,     & ! intent(in):    net energy flux for the ground surface (W m-2)
+    dGroundNetFlux_dGroundTemp => deriv_data%var(iLookDERIV%dGroundNetFlux_dGroundTemp)%dat(1,:), & ! intent(inout): derivative in net ground flux w.r.t. ground temperature (W m-2 K-1)
     ! input: liquid water fluxes
-    iLayerLiqFluxSnow_start          => flux_data%ixiLayerLiqFluxSnow_start,          & ! intent(in):    liquid flux at the interface of each snow layer (m s-1)
-    iLayerLiqFluxSnow_end => flux_data%ixILayerLiqFluxSnow_end, &
-    iLayerLiqFluxSoil_start          => flux_data%ixiLayerLiqFluxSoil_start,          & ! intent(in):    liquid flux at the interface of each soil layer (m s-1)
-    iLayerLiqFluxSoil_end => flux_data%ixiLayerLiqFluxSoil_end, &
+    iLayerLiqFluxSnow_start          => flux_data%var(iLookFLUX%iLayerLiqFluxSnow)%ixstart,          & ! intent(in):    liquid flux at the interface of each snow layer (m s-1)
+    iLayerLiqFluxSnow_end => flux_data%var(iLookFLUX%ILayerLiqFluxSnow)%ixend, &
+    iLayerLiqFluxSoil_start          => flux_data%var(iLookFLUX%iLayerLiqFluxSoil)%ixstart,          & ! intent(in):    liquid flux at the interface of each soil layer (m s-1)
+    iLayerLiqFluxSoil_end => flux_data%var(iLookFLUX%iLayerLiqFluxSoil)%ixend, &
     ! input: trial model state variables
     ! mLayerTempTrial            => in_ssdNrgFlux % mLayerTempTrial,            & ! intent(in):     temperature in each layer at the current iteration (m)
     ! input: derivatives
-    dThermalC_dWatAbove        => deriv_data%dThermalC_dWatAbove_m,  & ! intent(in): derivative in the thermal conductivity w.r.t. water state in the layer above
-    dThermalC_dWatBelow        => deriv_data%dThermalC_dWatBelow_m,  & ! intent(in): derivative in the thermal conductivity w.r.t. water state in the layer above
-    dThermalC_dTempAbove       => deriv_data%dThermalC_dTempAbove_m, & ! intent(in): derivative in the thermal conductivity w.r.t. energy state in the layer above
-    dThermalC_dTempBelow       => deriv_data%dThermalC_dTempBelow_m, & ! intent(in): derivative in the thermal conductivity w.r.t. energy state in the layer above
+    dThermalC_dWatAbove        => deriv_data%var(iLookDERIV%dThermalC_dWatAbove)%dat,  & ! intent(in): derivative in the thermal conductivity w.r.t. water state in the layer above
+    dThermalC_dWatBelow        => deriv_data%var(iLookDERIV%dThermalC_dWatBelow)%dat,  & ! intent(in): derivative in the thermal conductivity w.r.t. water state in the layer above
+    dThermalC_dTempAbove       => deriv_data%var(iLookDERIV%dThermalC_dTempAbove)%dat, & ! intent(in): derivative in the thermal conductivity w.r.t. energy state in the layer above
+    dThermalC_dTempBelow       => deriv_data%var(iLookDERIV%dThermalC_dTempBelow)%dat, & ! intent(in): derivative in the thermal conductivity w.r.t. energy state in the layer above
     ! input: boundary conditions
     ix_bcUpprTdyn           => decisions%bcUpprTdyn, & ! intent(in):  method used to calculate the upper boundary condition for thermodynamics
     ix_bcLowrTdyn           => decisions%bcLowrTdyn, & ! intent(in):  method used to calculate the lower boundary condition for thermodynamics
     ! input: coordinate variables
-    nLayers => indx_data%nLayers, &
-    nSnow                   => indx_data%nSnow,               & ! intent(in):  number of snow layers
-    layerType               => indx_data%layerType,              & ! intent(in):  layer type (iname_soil or iname_snow)
-    mLayerDepth             => prog_data%mLayerDepth,             & ! intent(in):  depth of each layer (m)
-    mLayerHeight            => prog_data%mLayerHeight,            & ! intent(in):  height at the mid-point of each layer (m)
+    nLayers => indx_data%var(iLookINDEX%nLayers)%dat(1,:), &
+    nSnow                   => indx_data%var(iLookINDEX%nSnow)%dat(1,:),               & ! intent(in):  number of snow layers
+    layerType               => indx_data%var(iLookINDEX%layerType)%dat,              & ! intent(in):  layer type (iname_soil or iname_snow)
+    mLayerDepth             => prog_data%var(iLookPROG%mLayerDepth)%dat,             & ! intent(in):  depth of each layer (m)
+    mLayerHeight            => prog_data%var(iLookPROG%mLayerHeight)%dat,            & ! intent(in):  height at the mid-point of each layer (m)
     ! input: thermal properties
-    upperBoundTemp          => mpar_data%upperBoundTemp_,      & ! intent(in):  temperature of the upper boundary (K)
-    lowerBoundTemp          => mpar_data%lowerBoundTemp_,      & ! intent(in):  temperature of the lower boundary (K)
-    iLayerThermalC          => diag_data%iLayerThermalC,          & ! intent(in):  thermal conductivity at the interface of each layer (W m-1 K-1)
+    upperBoundTemp          => mpar_data%var(iLookPARAM%upperBoundTemp)%dat(1,:),      & ! intent(in):  temperature of the upper boundary (K)
+    lowerBoundTemp          => mpar_data%var(iLookPARAM%lowerBoundTemp)%dat(1,:),      & ! intent(in):  temperature of the lower boundary (K)
+    iLayerThermalC          => diag_data%var(iLookDIAG%iLayerThermalC)%dat,          & ! intent(in):  thermal conductivity at the interface of each layer (W m-1 K-1)
      ! output: diagnostic fluxes
-    iLayerConductiveFlux_start => flux_data%ixILayerConductiveFlux_start,       & ! intent(out): conductive energy flux at layer interfaces at end of time step (W m-2)
-    iLayerConductiveFlux_end => flux_data%ixILayerConductiveFlux_end, &
-    iLayerAdvectiveFlux_start  => flux_data%ixiLayerAdvectiveFlux_start,        & ! intent(out): advective energy flux at layer interfaces at end of time step (W m-2)
-    iLayerAdvectiveFlux_end => flux_data%ixiLayerAdvectiveFlux_end, &
+    iLayerConductiveFlux_start => flux_data%var(iLookFLUX%iLayerConductiveFlux)%ixstart,       & ! intent(out): conductive energy flux at layer interfaces at end of time step (W m-2)
+    iLayerConductiveFlux_end => flux_data%var(iLookFLUX%iLayerConductiveFlux)%ixend, &
+    iLayerAdvectiveFlux_start  => flux_data%var(iLookFLUX%iLayerAdvectiveFlux)%ixstart,        & ! intent(out): advective energy flux at layer interfaces at end of time step (W m-2)
+    iLayerAdvectiveFlux_end => flux_data%var(iLookFLUX%iLayerAdvectiveFlux)%ixend, &
     ! output: fluxes and derivatives at all layer interfaces
-    iLayerNrgFlux_start        => flux_data%ixiLayerNrgFlux_start,          & ! intent(out): energy flux at the layer interfaces (W m-2)
-    iLayerNrgFlux_end => flux_data%ixILayerNrgFlux_end, &
-    dFlux_dTempAbove     => deriv_data%dNrgFlux_dTempAbove_m,    & ! intent(out): derivatives in the flux w.r.t. temperature in the layer above (J m-2 s-1 K-1)
-    dFlux_dTempBelow     => deriv_data%dNrgFlux_dTempBelow_m,    & ! intent(out): derivatives in the flux w.r.t. temperature in the layer below (J m-2 s-1 K-1)
-    dFlux_dWatAbove      => deriv_data%dNrgFlux_dWatAbove_m,     & ! intent(out): derivatives in the flux w.r.t. water state in the layer above (J m-2 s-1 K-1)
-    dFlux_dWatBelow      => deriv_data%dNrgFlux_dWatBelow_m,     & ! intent(out): derivatives in the flux w.r.t. water state in the layer below (J m-2 s-1 K-1)
+    iLayerNrgFlux_start        => flux_data%var(iLookFLUX%iLayerNrgFlux)%ixstart,          & ! intent(out): energy flux at the layer interfaces (W m-2)
+    iLayerNrgFlux_end => flux_data%var(iLookFLUX%ILayerNrgFlux)%ixend, &
+    dFlux_dTempAbove     => deriv_data%var(iLookDERIV%dNrgFlux_dTempAbove)%dat,    & ! intent(out): derivatives in the flux w.r.t. temperature in the layer above (J m-2 s-1 K-1)
+    dFlux_dTempBelow     => deriv_data%var(iLookDERIV%dNrgFlux_dTempBelow)%dat,    & ! intent(out): derivatives in the flux w.r.t. temperature in the layer below (J m-2 s-1 K-1)
+    dFlux_dWatAbove      => deriv_data%var(iLookDERIV%dNrgFlux_dWatAbove)%dat,     & ! intent(out): derivatives in the flux w.r.t. water state in the layer above (J m-2 s-1 K-1)
+    dFlux_dWatBelow      => deriv_data%var(iLookDERIV%dNrgFlux_dWatBelow)%dat,     & ! intent(out): derivatives in the flux w.r.t. water state in the layer below (J m-2 s-1 K-1)
     ! output: error control
     err                  => out_ssdNrgFlux % err,                    & ! intent(out): error code
     message              => out_ssdNrgFlux % cmessage                & ! intent(out): error message
@@ -183,7 +184,7 @@ subroutine ssdNrgFlux(&
     ! initialize error control
     err=0; message='ssdNrgFlux/'
 
-    call ssdNrgFlux_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,maxSnowLayers,indx_data%nSoil,flux_data%data,groundNetFlux,dGroundNetFlux_dGroundTemp,&
+    call ssdNrgFlux_kernel<<<blocks,threads>>>(nGRU,maxSnowLayers,nSoil,flux_data%dat,groundNetFlux,dGroundNetFlux_dGroundTemp,&
   iLayerLiqFluxSnow_start,iLayerLiqFluxSnow_end,iLayerLiqFluxSoil_start,iLayerLiqFluxSoil_end,&
   mLayerTempTrial,&
   dThermalC_dWatAbove,dThermalC_dWatBelow,dThermalC_dTempAbove,dThermalC_dTempBelow,&
@@ -192,120 +193,12 @@ subroutine ssdNrgFlux(&
   upperBoundTemp,lowerBoundTemp,iLayerThermalC,&
   iLayerConductiveFlux_start,iLayerConductiveFlux_end,iLayerAdvectiveFlux_start,iLayerAdvectiveFlux_end,&
   iLayerNrgFlux_start,iLayerNrgFlux_end,dFlux_dTempAbove,dFlux_dTempBelow,dFlux_dWatAbove,dFlux_dWatBelow)
-    ! ! set conductive and advective fluxes to missing in the upper boundary
-    ! iLayerConductiveFlux(0) = realMissing
-    ! iLayerAdvectiveFlux(0)  = realMissing  !included in the ground heat flux
-
-    ! ! get the indices for the snow+soil layers
-    !   ixTop = 1
-    !   ixBot = nLayers
-
-    ! ! -------------------------------------------------------------------------------------------------------------------------
-    ! ! ***** compute the conductive fluxes at layer interfaces *****
-    ! ! -------------------------------------------------------------------------------------------------------------------------
-    ! do iLayer=1,nLayers
-    !   if (iLayer==nLayers) then ! lower boundary fluxes -- positive downwards
-    !   ! flux depends on the type of lower boundary condition
-    !     select case(ix_bcLowrTdyn) ! identify the lower boundary condition for thermodynamics
-    !       case(prescribedTemp); iLayerConductiveFlux(iLayer) = -iLayerThermalC(iLayer)*(lowerBoundTemp - mLayerTempTrial(iLayer))/(mLayerDepth(iLayer)*0.5_rkind)
-    !       case(zeroFlux);       iLayerConductiveFlux(iLayer) = 0._rkind
-    !     end select  ! identifying the lower boundary condition for thermodynamics
-    !   else ! domain boundary fluxes -- positive downwards
-    !     iLayerConductiveFlux(iLayer)  = -iLayerThermalC(iLayer)*(mLayerTempTrial(iLayer+1) - mLayerTempTrial(iLayer)) / &
-    !                                     (mLayerHeight(iLayer+1) - mLayerHeight(iLayer))
-    !   end if ! the type of layer
-    ! end do  ! end looping through layers
-
-    ! ! -------------------------------------------------------------------------------------------------------------------------
-    ! ! ***** compute the advective fluxes at layer interfaces *****
-    ! ! -------------------------------------------------------------------------------------------------------------------------
-    ! do iLayer=1,nLayers
-    !   select case(layerType(iLayer)) ! get the liquid flux at layer interfaces
-    !     case(iname_snow); qFlux = iLayerLiqFluxSnow(iLayer)
-    !     case(iname_soil); qFlux = iLayerLiqFluxSoil(iLayer-nSnow)
-    !     case default; err=20; message=trim(message)//'unable to identify layer type'; return
-    !   end select
-    !   if (iLayer==nLayers) then ! compute fluxes at the lower boundary -- positive downwards
-    !     iLayerAdvectiveFlux(iLayer) = -Cp_water*iden_water*qFlux*(lowerBoundTemp - mLayerTempTrial(iLayer))
-    !   else ! compute fluxes within the domain -- positive downwards
-    !     iLayerAdvectiveFlux(iLayer) = -Cp_water*iden_water*qFlux*(mLayerTempTrial(iLayer+1) - mLayerTempTrial(iLayer))
-    !   end if
-    ! end do  ! end looping through layers
-
-    ! ! -------------------------------------------------------------------------------------------------------------------------
-    ! ! ***** compute the total fluxes at layer interfaces *****
-    ! ! -------------------------------------------------------------------------------------------------------------------------
-    ! ! NOTE: ignore advective fluxes for now
-    ! iLayerNrgFlux(0)           = groundNetFlux ! from vegNrgFlux module
-    ! iLayerNrgFlux(1:nLayers) = iLayerConductiveFlux(1:nLayers)
-
-    ! ! -------------------------------------------------------------------------------------------------------------------
-    ! ! ***** compute the derivative in fluxes at layer interfaces w.r.t state in the layer above and the layer below *****
-    ! ! -------------------------------------------------------------------------------------------------------------------
-
-    ! ! initialize un-used elements
-    ! ! ***** the upper boundary
-    ! dFlux_dTempAbove(0) = 0._rkind ! this will be in canopy
-    ! dFlux_dWatAbove(0) = 0._rkind ! this will be in canopy
-
-    ! ! ***** the lower boundary
-    ! dFlux_dTempBelow(nLayers) = -huge(lowerBoundTemp)  ! don't expect this to be used, so deliberately set to a ridiculous value to cause problems
-    ! dFlux_dWatBelow(nLayers) = -huge(lowerBoundTemp)  ! don't expect this to be used, so deliberately set to a ridiculous value to cause problems
-
-    ! ! ***** the upper boundary, always do
-    ! select case(ix_bcUpprTdyn)
-
-    !   ! * prescribed temperature at the upper boundary
-    !   case(prescribedTemp)
-    !     dz = mLayerHeight(1)*0.5_rkind
-    !     dFlux_dWatBelow(0)  = -dThermalC_dWatBelow(0) * ( mLayerTempTrial(1) - upperBoundTemp )/dz
-    !     dFlux_dTempBelow(0) = -dThermalC_dTempBelow(0) * ( mLayerTempTrial(1) - upperBoundTemp )/dz - iLayerThermalC(0)/dz
-
-    !   ! * zero flux at the upper boundary
-    !   case(zeroFlux)
-    !     dFlux_dWatBelow(0) = 0._rkind
-    !     dFlux_dTempBelow(0) = 0._rkind
-
-    !   ! * compute flux inside vegetation energy flux routine, use here
-    !   case(energyFlux)
-    !     dFlux_dWatBelow(0) = 0._rkind
-    !     dFlux_dTempBelow(0) = dGroundNetFlux_dGroundTemp
-
-    !   case default; err=20; message=trim(message)//'unable to identify upper boundary condition for thermodynamics'; return
-
-    ! end select  ! end identifying the upper boundary condition for thermodynamics
-    ! dGroundNetFlux_dGroundTemp = dFlux_dTempBelow(0) ! may need this in vegNrgFlux
-
-    ! ! loop through INTERFACES...
-    ! do iLayer=1,nLayers
-    !   ! ***** the lower boundary
-    !   if (iLayer==nLayers) then  ! if lower boundary
-    !     ! identify the lower boundary condition
-    !     select case(ix_bcLowrTdyn) ! prescribed temperature at the lower boundary
-    !       case(prescribedTemp)
-    !         dz = mLayerDepth(iLayer)*0.5_rkind
-    !         dFlux_dWatAbove(iLayer)  = -dThermalC_dWatAbove(iLayer) * ( lowerBoundTemp - mLayerTempTrial(iLayer) )/dz
-    !         dFlux_dTempAbove(iLayer) = -dThermalC_dTempAbove(iLayer) * ( lowerBoundTemp - mLayerTempTrial(iLayer) )/dz + iLayerThermalC(iLayer)/dz
-    !       case(zeroFlux)  ! zero flux at the lower boundary
-    !         dFlux_dWatAbove(iLayer) = 0._rkind
-    !         dFlux_dTempAbove(iLayer) = 0._rkind
-    !       case default; err=20; message=trim(message)//'unable to identify lower boundary condition for thermodynamics'; return
-    !     end select  ! end identifying the lower boundary condition for thermodynamics
-    !   ! ***** internal layers
-    !   else
-    !     dz = (mLayerHeight(iLayer+1) - mLayerHeight(iLayer))
-    !     dFlux_dWatAbove(iLayer)  = -dThermalC_dWatAbove(iLayer) * ( mLayerTempTrial(iLayer+1) - mLayerTempTrial(iLayer) )/dz
-    !     dFlux_dWatBelow(iLayer)  = -dThermalC_dWatBelow(iLayer) * ( mLayerTempTrial(iLayer+1) - mLayerTempTrial(iLayer) )/dz
-    !     dFlux_dTempAbove(iLayer) = -dThermalC_dTempAbove(iLayer) * ( mLayerTempTrial(iLayer+1) - mLayerTempTrial(iLayer) )/dz + iLayerThermalC(iLayer)/dz
-    !     dFlux_dTempBelow(iLayer) = -dThermalC_dTempBelow(iLayer) * ( mLayerTempTrial(iLayer+1) - mLayerTempTrial(iLayer) )/dz - iLayerThermalC(iLayer)/dz
-    !   end if  ! type of layer (upper, internal, or lower)
-    ! end do  ! end looping through layers
 
   end associate ! end association of local variables with information in the data structures
 
 end subroutine ssdNrgFlux
 
-attributes(global) subroutine ssdNrgFlux_kernel(nGRU,numFluxData,maxSnowLayers,nSoil,flux_data,groundNetFlux,dGroundNetFlux_dGroundTemp,&
+attributes(global) subroutine ssdNrgFlux_kernel(nGRU,maxSnowLayers,nSoil_,flux_data,groundNetFlux,dGroundNetFlux_dGroundTemp,&
   iLayerLiqFluxSnow_start,iLayerLiqFluxSnow_end,iLayerLiqFluxSoil_start,iLayerLiqFluxSoil_end,&
   mLayerTempTrial,&
   dThermalC_dWatAbove,dThermalC_dWatBelow,dThermalC_dTempAbove,dThermalC_dTempBelow,&
@@ -316,43 +209,44 @@ attributes(global) subroutine ssdNrgFlux_kernel(nGRU,numFluxData,maxSnowLayers,n
   iLayerNrgFlux_start,iLayerNrgFlux_end,dFlux_dTempAbove,dFlux_dTempBelow,dFlux_dWatAbove,dFlux_dWatBelow)
   use initialize_device,only:get_iGRU
 implicit none
-  integer(i4b),value :: nGRU,numFluxData,maxSnowLayers,nSoil
+  integer(i4b),value :: nGRU,maxSnowLayers
+  integer(i4b) :: nSoil_(:)
     ! input: fluxes and derivatives at the upper boundary
-  real(rkind),intent(inout) :: flux_data(numFluxData,nGRU)
+  real(rkind),intent(inout) :: flux_data(:,:)
     integer(i4b),intent(in),value :: groundNetFlux               ! intent(in):    net energy flux for the ground surface (W m-2)
-    real(rkind),intent(inout) :: dGroundNetFlux_dGroundTemp(nGRU)  ! intent(inout): derivative in net ground flux w.r.t. ground temperature (W m-2 K-1)
+    real(rkind),intent(inout) :: dGroundNetFlux_dGroundTemp(:)  ! intent(inout): derivative in net ground flux w.r.t. ground temperature (W m-2 K-1)
     ! input: liquid water fluxes
     integer(i4b),intent(in),value :: iLayerLiqFluxSnow_start,iLayerLiqFluxSnow_end           ! intent(in):    liquid flux at the interface of each snow layer (m s-1)
     integer(i4b),intent(in),value :: iLayerLiqFluxSoil_start,iLayerLiqFluxSoil_end           ! intent(in):    liquid flux at the interface of each soil layer (m s-1)
     ! input: trial model state variables
-    real(rkind),intent(in) :: mLayerTempTrial(maxSnowLayers+nSoil+1,nGRU)             ! intent(in):     temperature in each layer at the current iteration (m)
+    real(rkind),intent(in) :: mLayerTempTrial(:,:)             ! intent(in):     temperature in each layer at the current iteration (m)
     ! input: derivatives
-    real(rkind),intent(in) :: dThermalC_dWatAbove(0:nSoil+maxSnowLayers,nGRU)         ! intent(in): derivative in the thermal conductivity w.r.t. water state in the layer above
-    real(rkind),intent(in) :: dThermalC_dWatBelow(0:nSoil+maxSnowLayers,nGRU)         ! intent(in): derivative in the thermal conductivity w.r.t. water state in the layer above
-    real(rkind),intent(in) :: dThermalC_dTempAbove(0:nSoil+maxSnowLayers,nGRU)        ! intent(in): derivative in the thermal conductivity w.r.t. energy state in the layer above
-    real(rkind),intent(in) :: dThermalC_dTempBelow(0:nSoil+maxSnowLayers,nGRU)        ! intent(in): derivative in the thermal conductivity w.r.t. energy state in the layer above
+    real(rkind),intent(in) :: dThermalC_dWatAbove(0:,:)         ! intent(in): derivative in the thermal conductivity w.r.t. water state in the layer above
+    real(rkind),intent(in) :: dThermalC_dWatBelow(0:,:)         ! intent(in): derivative in the thermal conductivity w.r.t. water state in the layer above
+    real(rkind),intent(in) :: dThermalC_dTempAbove(0:,:)        ! intent(in): derivative in the thermal conductivity w.r.t. energy state in the layer above
+    real(rkind),intent(in) :: dThermalC_dTempBelow(0:,:)        ! intent(in): derivative in the thermal conductivity w.r.t. energy state in the layer above
     ! input: boundary conditions
     integer(i4b),intent(in) :: ix_bcUpprTdyn            ! intent(in):  method used to calculate the upper boundary condition for thermodynamics
     integer(i4b),intent(in) :: ix_bcLowrTdyn            ! intent(in):  method used to calculate the lower boundary condition for thermodynamics
     ! input: coordinate variables
-    integer(i4b),intent(in) :: nSnow(nGRU) ! intent(in):  number of snow layers
-    integer(i4b) :: nLayers(nGRU)
-    integer(i4b),intent(in) :: layerType(maxSnowLayers+nSoil+1,nGRU)                ! intent(in):  layer type (iname_soil or iname_snow)
-    real(rkind),intent(in) :: mLayerDepth(maxSnowLayers+nSoil+1,nGRU)              ! intent(in):  depth of each layer (m)
-    real(rkind),intent(in) :: mLayerHeight(0:maxSnowLayers+nSoil+1,nGRU)             ! intent(in):  height at the mid-point of each layer (m)
+    integer(i4b),intent(in) :: nSnow(:) ! intent(in):  number of snow layers
+    integer(i4b) :: nLayers(:)
+    integer(i4b),intent(in) :: layerType(:,:)                ! intent(in):  layer type (iname_soil or iname_snow)
+    real(rkind),intent(in) :: mLayerDepth(:,:)              ! intent(in):  depth of each layer (m)
+    real(rkind),intent(in) :: mLayerHeight(0:,:)             ! intent(in):  height at the mid-point of each layer (m)
     ! input: thermal properties
-    real(rkind),intent(in) :: upperBoundTemp(nGRU)           ! intent(in):  temperature of the upper boundary (K)
-    real(rkind),intent(in) :: lowerBoundTemp(nGRU)           ! intent(in):  temperature of the lower boundary (K)
-    real(rkind),intent(in) :: iLayerThermalC(0:maxSnowLayers+nSoil+1,nGRU)           ! intent(in):  thermal conductivity at the interface of each layer (W m-1 K-1)
+    real(rkind),intent(in) :: upperBoundTemp(:)           ! intent(in):  temperature of the upper boundary (K)
+    real(rkind),intent(in) :: lowerBoundTemp(:)           ! intent(in):  temperature of the lower boundary (K)
+    real(rkind),intent(in) :: iLayerThermalC(0:,:)           ! intent(in):  thermal conductivity at the interface of each layer (W m-1 K-1)
      ! output: diagnostic fluxes
     integer(i4b),intent(in),value :: iLayerConductiveFlux_start,iLayerConductiveFlux_end  ! intent(out): conductive energy flux at layer interfaces at end of time step (W m-2)
     integer(i4b),intent(in),value :: iLayerAdvectiveFlux_start,iLayerAdvectiveFlux_end   ! intent(out): advective energy flux at layer interfaces at end of time step (W m-2)
     ! output: fluxes and derivatives at all layer interfaces
     integer(i4b),intent(in),value :: iLayerNrgFlux_start,iLayerNrgFlux_end         ! intent(out): energy flux at the layer interfaces (W m-2)
-    real(rkind),intent(inout) :: dFlux_dTempAbove(0:nSoil+maxSnowLayers,nGRU)      ! intent(out): derivatives in the flux w.r.t. temperature in the layer above (J m-2 s-1 K-1)
-    real(rkind),intent(inout) :: dFlux_dTempBelow(0:nSoil+maxSnowLayers,nGRU)      ! intent(out): derivatives in the flux w.r.t. temperature in the layer below (J m-2 s-1 K-1)
-    real(rkind),intent(inout) :: dFlux_dWatAbove(0:nSoil+maxSnowLayers,nGRU)       ! intent(out): derivatives in the flux w.r.t. water state in the layer above (J m-2 s-1 K-1)
-    real(rkind),intent(inout) :: dFlux_dWatBelow(0:nSoil+maxSnowLayers,nGRU)       ! intent(out): derivatives in the flux w.r.t. water state in the layer below (J m-2 s-1 K-1)
+    real(rkind),intent(inout) :: dFlux_dTempAbove(0:,:)      ! intent(out): derivatives in the flux w.r.t. temperature in the layer above (J m-2 s-1 K-1)
+    real(rkind),intent(inout) :: dFlux_dTempBelow(0:,:)      ! intent(out): derivatives in the flux w.r.t. temperature in the layer below (J m-2 s-1 K-1)
+    real(rkind),intent(inout) :: dFlux_dWatAbove(0:,:)       ! intent(out): derivatives in the flux w.r.t. water state in the layer above (J m-2 s-1 K-1)
+    real(rkind),intent(inout) :: dFlux_dWatBelow(0:,:)       ! intent(out): derivatives in the flux w.r.t. water state in the layer below (J m-2 s-1 K-1)
 
     integer(i4b) :: iGRU
   iGRU = get_iGRU()

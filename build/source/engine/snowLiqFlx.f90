@@ -21,7 +21,7 @@
 module snowLiqFlx_module
 
 ! access modules
-USE nrtype                                 ! numerical recipes data types
+use nr_type                                 ! numerical recipes data types
 USE multiconst,only:iden_ice,iden_water    ! intrinsic density of ice and water (kg m-3)
 
 ! access missing values
@@ -40,7 +40,7 @@ USE var_lookup,only:iLookDERIV,iLookFLUX
 USE data_types,only:var_d                  ! x%var(:)     [rkind]
 USE data_types,only:var_dlength            ! x%var(:)%dat [rkind]
 USE data_types,only:var_ilength            ! x%var(:)%dat [i4b]
-USE data_types,only:out_type_snowLiqFlx    ! data type for intent(out) arguments
+USE data_types,only:out_type_snowLiqFlux    ! data type for intent(out) arguments
 
 ! privacy
 implicit none
@@ -74,15 +74,15 @@ subroutine snowLiqFlx(&
   integer(i4b),device                      :: nSnow(:)                      ! number of snow layers
   real(rkind),device :: mLayerVolFracLiqTrial(:,:)
   ! input-output: data structures
-  type(indx_data_device),intent(in)      :: indx_data                  ! model indices
-  type(mpar_data_device),intent(in)      :: mpar_data                  ! model parameters
-  type(prog_data_device),intent(in)      :: prog_data                  ! prognostic variables for a local HRU
-  type(diag_data_device),intent(inout)   :: diag_data                  ! diagnostic variables for a local HRU
-  type(flux_data_device) :: flux_data
-  type(deriv_data_device) :: deriv_data
+  type(var_ilength_device),intent(in)      :: indx_data                  ! model indices
+  type(var_dlength_device),intent(in)      :: mpar_data                  ! model parameters
+  type(var_dlength_device),intent(in)      :: prog_data                  ! prognostic variables for a local HRU
+  type(var_dlength_device),intent(inout)   :: diag_data                  ! diagnostic variables for a local HRU
+  type(var_dlength_index_device) :: flux_data
+  type(var_dlength_device) :: deriv_data
   ! input-output: fluxes and derivatives
   ! output: error control
-  type(out_type_snowLiqFlx)         :: out_snowLiqFlx             ! error control
+  type(out_type_snowLiqFlux)         :: out_snowLiqFlx             ! error control
   ! ------------------------------  ------------------------------------------------------------------------------------------------------------
   ! local variables
   integer(i4b)                      :: i                          ! search index for scalar solution
@@ -102,22 +102,23 @@ subroutine snowLiqFlx(&
   ! make association of local variables with information in the data structures
   associate(&
     ! input: model control
+    nSoil => indx_data%var(iLookINDEX%nSoil)%dat(1,:), &
     ! input: forcing for the snow domain
-    scalarThroughfallRain   => flux_data%ixScalarThroughfallRain,   & ! intent(in): computed throughfall rate (kg m-2 s-1)
-    scalarCanopyLiqDrainage => flux_data%ixScalarCanopyLiqDrainage, & ! intent(in): computed drainage of liquid water (kg m-2 s-1)
+    scalarThroughfallRain   => flux_data%var(iLookFLUX%ScalarThroughfallRain)%ixStart,   & ! intent(in): computed throughfall rate (kg m-2 s-1)
+    scalarCanopyLiqDrainage => flux_data%var(iLookFLUX%ScalarCanopyLiqDrainage)%ixStart, & ! intent(in): computed drainage of liquid water (kg m-2 s-1)
     ! input: model state vector
     ! input: snow properties and parameters
-    mLayerVolFracIce => prog_data%mLayerVolFracIce, & ! intent(in):    volumetric ice content at the start of the time step (-)
-    Fcapil           => mpar_data%Fcapil_,                & ! intent(in):    capillary retention as a fraction of the total pore volume (-)
-    k_snow           => mpar_data%k_snow_,                & ! intent(in):    hydraulic conductivity of snow (m s-1), 0.0055 = approx. 20 m/hr, from UEB
-    mw_exp           => mpar_data%mw_exp_,                & ! intent(in):    exponent for meltwater flow (-)
+    mLayerVolFracIce => prog_data%var(iLookPROG%mLayerVolFracIce)%dat, & ! intent(in):    volumetric ice content at the start of the time step (-)
+    Fcapil           => mpar_data%var(iLookPARAM%Fcapil)%dat(1,:),                & ! intent(in):    capillary retention as a fraction of the total pore volume (-)
+    k_snow           => mpar_data%var(iLookPARAM%k_snow)%dat(1,:),                & ! intent(in):    hydraulic conductivity of snow (m s-1), 0.0055 = approx. 20 m/hr, from UEB
+    mw_exp           => mpar_data%var(iLookPARAM%mw_exp)%dat(1,:),                & ! intent(in):    exponent for meltwater flow (-)
     ! input-output: diagnostic variables -- only computed for the first iteration
-    mLayerPoreSpace  => diag_data%mLayerPoreSpace,           & ! intent(inout): pore space in each snow layer (-)
-    mLayerThetaResid => diag_data%mLayerThetaResid,          & ! intent(inout): esidual volumetric liquid water content in each snow layer (-)
+    mLayerPoreSpace  => diag_data%var(iLookDIAG%mLayerPoreSpace)%dat,           & ! intent(inout): pore space in each snow layer (-)
+    mLayerThetaResid => diag_data%var(iLookDIAG%mLayerThetaResid)%dat,          & ! intent(inout): esidual volumetric liquid water content in each snow layer (-)
     ! input-output: fluxes and derivatives
-    iLayerLiqFluxSnow_start      => flux_data%ixiLayerLiqFluxSnow_start,                & ! intent(inout): vertical liquid water flux at layer interfaces (m s-1)
-    iLayerLiqFluxSnow_end => flux_data%ixiLayerLiqFluxSnow_end, &
-    iLayerLiqFluxSnowDeriv => deriv_data%iLayerLiqFluxSnowDeriv_m,           & ! intent(inout): derivative in vertical liquid water flux at layer interfaces (m s-1)
+    iLayerLiqFluxSnow_start      => flux_data%var(iLookFLUX%iLayerLiqFluxSnow)%ixstart,                & ! intent(inout): vertical liquid water flux at layer interfaces (m s-1)
+    iLayerLiqFluxSnow_end => flux_data%var(iLookFLUX%iLayerLiqFluxSnow)%ixend, &
+    iLayerLiqFluxSnowDeriv => deriv_data%var(iLookDERIV%iLayerLiqFluxSnowDeriv)%dat,           & ! intent(inout): derivative in vertical liquid water flux at layer interfaces (m s-1)
     ! output: error control
     err                    => out_snowLiqFlx % err,                             & ! intent(out):   error code
     message                => out_snowLiqFlx % cmessage                         & ! intent(out):   error message
@@ -139,9 +140,9 @@ subroutine snowLiqFlx(&
     ! ixTop = 1
     ! ixBot = nSnow
 
-    call snowLiqFlx_kernel<<<blocks,threads>>>(nGRU,indx_data%nSoil,flux_data%numFluxData,maxSnowLayers,firstFluxCall,&
+    call snowLiqFlx_kernel<<<blocks,threads>>>(nGRU,nSoil,maxSnowLayers,firstFluxCall,&
   nSnow,&
-  flux_data%data, &
+  flux_data%dat, &
   scalarThroughfallRain,scalarCanopyLiqDrainage,&
   mLayerVolFracLiqTrial, &
   mLayerVolFracIce,Fcapil,k_snow,mw_exp,&
@@ -155,7 +156,7 @@ end subroutine snowLiqFlx
 
 
 
-attributes(global) subroutine snowLiqFlx_kernel(nGRU,nSoil,numFluxData,maxSnowLayers,firstFluxCall,&
+attributes(global) subroutine snowLiqFlx_kernel(nGRU,nSoil_,maxSnowLayers,firstFluxCall,&
   nSnow,&
   flux_data, &
   scalarThroughfallRain,scalarCanopyLiqDrainage,&
@@ -164,20 +165,21 @@ attributes(global) subroutine snowLiqFlx_kernel(nGRU,nSoil,numFluxData,maxSnowLa
   mLayerPoreSpace,mLayerThetaResid,&
   iLayerLiqFluxSnow_start,iLayerLiqFluxSnow_end,iLayerLiqFluxSnowDeriv)
   use initialize_device,only:get_iGRU
-  integer(i4b),value :: nGRU,nSoil,numFluxData,maxSnowLayers
+  integer(i4b),value :: nGRU,maxSnowLayers
+  integer(i4b) :: nSoil_(:)
   logical(lgt),value :: firstFluxCall
-  integer(i4b) :: nSnow(nGRU)
-  real(rkind),intent(inout) :: flux_data(numFluxData,nGRU)
+  integer(i4b) :: nSnow(:)
+  real(rkind),intent(inout) :: flux_data(:,:)
       ! input: forcing for the snow domain
     integer(i4b),intent(in),value :: scalarThroughfallRain    ! intent(in): computed throughfall rate (kg m-2 s-1)
     integer(i4b),intent(in),value :: scalarCanopyLiqDrainage  ! intent(in): computed drainage of liquid water (kg m-2 s-1)
     ! input: model state vector
-    real(rkind) :: mLayerVolFracLiqTrial(nSoil+maxSnowLayers+1,nGRU) ! intent(in): trial value of volumetric fraction of liquid water at the current iteration (-)
+    real(rkind) :: mLayerVolFracLiqTrial(:,:) ! intent(in): trial value of volumetric fraction of liquid water at the current iteration (-)
     ! input: snow properties and parameters
-    real(rkind) :: mLayerVolFracIce(nSoil+maxSnowLayers+1,nGRU) ! intent(in):    volumetric ice content at the start of the time step (-)
-    real(rkind) :: Fcapil(nGRU)              ! intent(in):    capillary retention as a fraction of the total pore volume (-)
-    real(rkind) :: k_snow(nGRU)              ! intent(in):    hydraulic conductivity of snow (m s-1), 0.0055 = approx. 20 m/hr, from UEB
-    real(rkind) :: mw_exp(nGRU)              ! intent(in):    exponent for meltwater flow (-)
+    real(rkind) :: mLayerVolFracIce(:,:) ! intent(in):    volumetric ice content at the start of the time step (-)
+    real(rkind) :: Fcapil(:)              ! intent(in):    capillary retention as a fraction of the total pore volume (-)
+    real(rkind) :: k_snow(:)              ! intent(in):    hydraulic conductivity of snow (m s-1), 0.0055 = approx. 20 m/hr, from UEB
+    real(rkind) :: mw_exp(:)              ! intent(in):    exponent for meltwater flow (-)
     ! input-output: diagnostic variables -- only computed for the first iteration
     real(rkind) :: mLayerPoreSpace(maxSnowLayers+1,nGRU)   ! intent(inout): pore space in each snow layer (-)
     real(rkind) :: mLayerThetaResid(maxSnowLayers+1,nGRU)  ! intent(inout): esidual volumetric liquid water content in each snow layer (-)

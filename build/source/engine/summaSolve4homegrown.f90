@@ -21,7 +21,7 @@
 module summaSolve4homegrown_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! access the global print flag
 USE globalData,only:globalPrintFlag
@@ -62,9 +62,9 @@ USE data_types,only:&
                     out_type_computJacob,         & ! class for computJacob arguments
                     in_type_lineSearchRefinement, & ! class for lineSearchRefinement arguments
                     out_type_lineSearchRefinement,& ! class for lineSearchRefinement arguments
-                    in_type_summaSolve4homegrown, & ! class for summaSolve4homegrown arguments
-                    io_type_summaSolve4homegrown, & ! class for summaSolve4homegrown arguments
-                    out_type_summaSolve4homegrown   ! class for summaSolve4homegrown arguments
+                    in_type_summaSolv4homegrown, & ! class for summaSolve4homegrown arguments
+                    io_type_summaSolv4homegrown, & ! class for summaSolve4homegrown arguments
+                    out_type_summaSolv4homegrown   ! class for summaSolve4homegrown arguments
 
 
 ! look-up values for the choice of groundwater parameterization

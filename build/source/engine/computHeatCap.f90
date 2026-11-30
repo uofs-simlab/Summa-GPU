@@ -21,7 +21,7 @@
 module computHeatCap_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! derived types to define the data structures
 USE data_types,only:&
@@ -65,25 +65,30 @@ USE globalData,only:iname_aquifer    ! named variables for the aquifer
 ! privacy
 implicit none
 private
-public::computStatMult,computStatMult_kernel
-public::computHeatCapAnalytic_kernel
-public::computCm,computCm_kernel
+public::stateMultiplier,stateMultiplier_kernel
+public::heatCapacity_kernel
+public::heatAdvectWat,heatAdvectWat_kernel
+#ifdef _CUDA
+#define HDATTR attributes(host,device)
+#else
+#define HDATTR
+#endif
 
 contains
 
 
 ! **********************************************************************************************************
-! public subroutine computStatMult: get scale factors
+! public subroutine stateMultiplier: get scale factors
 ! **********************************************************************************************************
-attributes(global) subroutine computStatMult_kernel(nGRU,nSoil,maxSnowLayers,nLayers,&
+attributes(global) subroutine stateMultiplier_kernel(nGRU,maxSnowLayers,nLayers,&
   ixSnowSoilNrg,ixSnowSoilHyd,ixStateType_subset, &
   heatCapVeg,mLayerHeatCap,sMul)
-  integer(i4b),value :: nGRU,nSoil,maxSnowLayers
-  integer(i4b),intent(in) :: nLayers(nGRU)
-  integer(i4b),intent(in) :: ixSnowSoilNrg(nSoil+maxSnowLayers+1,nGRU), ixSnowSoilHyd(nSoil+maxSnowLayers+1,nGRU), ixStateType_subset(2*(nSoil+maxSnowLayers+1)+4,nGRU)
-  real(rkind),intent(in) :: heatCapVeg(nGRU)
-  real(rkind),intent(in) :: mLayerHeatCap(nSoil+maxSnowLayers+1,nGRU)
-  real(rkind),intent(inout) :: sMul(2*(nSoil+maxSnowLayers+1)+4,nGRU)
+  integer(i4b),value :: nGRU,maxSnowLayers
+  integer(i4b),intent(in) :: nLayers(:)
+  integer(i4b),intent(in) :: ixSnowSoilNrg(:,:), ixSnowSoilHyd(:,:), ixStateType_subset(:,:)
+  real(rkind),intent(in) :: heatCapVeg(:)
+  real(rkind),intent(in) :: mLayerHeatCap(:,:)
+  real(rkind),intent(inout) :: sMul(:,:)
 
   integer(i4b) :: err
 
@@ -92,12 +97,12 @@ attributes(global) subroutine computStatMult_kernel(nGRU,nSoil,maxSnowLayers,nLa
 
     if (iGRU .gt. nGRU) return
 
-    call computStatMult(heatCapVeg,mLayerHeatCap(:,iGRU),&
+    call stateMultiplier(heatCapVeg,mLayerHeatCap(:,iGRU),&
     ixSnowSoilNrg(:,iGRU),ixSnowSoilHyd(:,iGRU),ixStateType_subset(:,iGRU),nLayers,&
     sMul(:,iGRU),err)
 end subroutine
 
-attributes(device) subroutine computStatMult(&
+attributes(device) subroutine stateMultiplier(&
                       heatCapVeg_,              & ! intent(in):  heat capacity for canopy
                       mLayerHeatCap,           & ! intent(in):  heat capacity for snow and soil
                       ! input: data structures
@@ -107,7 +112,7 @@ attributes(device) subroutine computStatMult(&
                       sMul,                    & ! intent(out): multiplier for state vector (used in the residual calculations)
                       err)               ! intent(out): error control
 ! --------------------------------------------------------------------------------------------------------------------------------
-USE nr_utility_module,only:arth                  ! get a sequence of numbers arth(start, incr, count)
+USE nr_utils_module,only:arth                  ! get a sequence of numbers arth(start, incr, count)
 USE f2008funcs_module,only:findIndex             ! finds the index of the first value within a vector
 use initialize_device,only:get_iGRU
   ! --------------------------------------------------------------------------------------------------------------------------------
@@ -177,33 +182,110 @@ use initialize_device,only:get_iGRU
   ! ------------------------------------------------------------------------------------------
 
 ! end association to variables in the data structure where vector length does not change
-end subroutine computStatMult
+end subroutine stateMultiplier
+
+! **********************************************************************************************************
+! public subroutine init_heatCapacity: compute start-of-step heat capacity Cp
+! **********************************************************************************************************
+HDATTR subroutine init_heatCapacity(&
+                      ! input: control variables
+                      computeVegFlux,          & ! intent(in):    flag to denote if computing the vegetation flux
+                      canopyDepth,             & ! intent(in):    canopy depth (m)
+                      ! input/output: data structures
+                      ! mpar_data,               & ! intent(in):    model parameters
+                      specificHeatVeg,maxMassVegetation,iden_soil,theta_sat, &
+                      ! indx_data,               & ! intent(in):    model layer indices
+                      nSnow,nLayers,layerType, &
+                      ! prog_data,               & ! intent(in):    model prognostic variables for a local HRU
+                      scalarCanopyIce,scalarCanopyLiquid,mLayerVolFracIce,mLayerVolFracLiq, &
+                      ! diag_data,               & ! intent(inout): model diagnostic variables for a local HRU
+                      scalarBulkVolHeatCapVeg,mLayerVolHtCapBulk &
+                      ! output: error control
+                      )               ! intent(out): error control
+ ! --------------------------------------------------------------------------------------------------------------------------------------
+ ! input: model control
+ logical(lgt),intent(in)         :: computeVegFlux         ! logical flag to denote if computing the vegetation flux
+ real(rkind),intent(in)          :: canopyDepth            ! depth of the vegetation canopy (m)
+ ! input/output: data structures
+!  type(var_dlength),intent(in)    :: mpar_data              ! model parameters
+ real(rkind),intent(in) :: specificHeatVeg,maxMassVegetation,iden_soil(:),theta_sat(:)
+!  type(var_ilength),intent(in)    :: indx_data              ! model layer indices
+ integer(i4b),intent(in) :: nSnow,nLayers,layerType(:)
+!  type(var_dlength),intent(in)    :: prog_data              ! model prognostic variables for a local HRU
+ real(rkind),intent(in) :: scalarCanopyIce,scalarCanopyLiquid,mLayerVolFracIce(:),mLayerVolFracLiq(:)
+!  type(var_dlength),intent(inout) :: diag_data              ! model diagnostic variables for a local HRU
+ real(rkind),intent(inout) :: scalarBulkVolHeatCapVeg,mLayerVolHtCapBulk(:)
+ ! output: error control
+!  integer(i4b),intent(out)        :: err                    ! error code
+!  character(*),intent(out)        :: message                ! error message
+ ! --------------------------------------------------------------------------------------------------------------------------------
+ ! local variables
+ integer(i4b)                    :: iLayer                 ! index of model layer
+ integer(i4b)                    :: iSoil                  ! index of soil layer
+  ! --------------------------------------------------------------------------------------------------------------------------------
+ ! initialize error control
+!  err=0; message="init_heatCapacity/"
+
+ ! initialize the soil layer
+ iSoil=integerMissing
+
+ ! compute the bulk volumetric heat capacity of vegetation (J m-3 K-1)
+ if(computeVegFlux)then
+  scalarBulkVolHeatCapVeg = specificHeatVeg*maxMassVegetation/canopyDepth + & ! vegetation component
+                            Cp_water*scalarCanopyLiquid/canopyDepth       + & ! liquid water component
+                            Cp_ice*scalarCanopyIce/canopyDepth                ! ice component
+ else
+  scalarBulkVolHeatCapVeg = realMissing
+ end if
+
+ ! loop through layers
+ do iLayer=1,nLayers
+  ! get the soil layer
+  if(iLayer>nSnow) iSoil = iLayer-nSnow
+
+  select case(layerType(iLayer))
+   ! * soil
+   case(iname_soil)
+    mLayerVolHtCapBulk(iLayer) = iden_soil(iSoil)  * Cp_soil  * ( 1._rkind - theta_sat(iSoil) ) + & ! soil component
+                                 iden_ice          * Cp_ice   * mLayerVolFracIce(iLayer)        + & ! ice component
+                                 iden_water        * Cp_water * mLayerVolFracLiq(iLayer)        + & ! liquid water component
+                                 iden_air          * Cp_air   * ( theta_sat(iSoil) - (mLayerVolFracIce(iLayer) + mLayerVolFracLiq(iLayer)) ) ! air component
+   ! * snow
+   case(iname_snow)
+    mLayerVolHtCapBulk(iLayer) = iden_ice          * Cp_ice   * mLayerVolFracIce(iLayer)     + & ! ice component
+                                 iden_water        * Cp_water * mLayerVolFracLiq(iLayer)     + & ! liquid water component
+                                 iden_air          * Cp_air   * ( 1._rkind - (mLayerVolFracIce(iLayer) + mLayerVolFracLiq(iLayer)) ) ! air component
+  !  case default; err=20; message=trim(message)//'unable to identify type of layer (snow or soil) to compute volumetric heat capacity'; return
+  end select
+ end do  ! looping through layers
+
+end subroutine init_heatCapacity
 
 ! **********************************************************************************************************
 ! public subroutine computHeatCapAnalytic: compute diagnostic energy variables (heat capacity)
 !   NOTE: computing on whole vector, could just compute on state subset
 ! **********************************************************************************************************
-attributes(global) subroutine computHeatCapAnalytic_kernel(nGRU,nSoil,maxSnowLayers,&
+attributes(global) subroutine heatCapacity_kernel(nGRU,maxSnowLayers,&
 nSnow, ixDomainType_subset, ixControlVolume, ixStateType, &
 canopyDepth,scalarCanopyIce,scalarCanopyLiquid,scalarCanopyTemp,&
 mLayerVolFracIce,mLayerVolFracLiq,mLayerTemp,mLayerMatricHead,&
 dTheta_dTkCanopy,scalarFracLiqVeg,mLayerdTheta_dTk,mLayerFracLiqSnow,dVolTot_dPsi0,&
 specificHeatVeg,maxMassVegetation,iden_soil,theta_sat,&
 heatCapVeg,mLayerHeatCap,dVolHtCapBulk_dPsi0,dVolHtCapBulk_dTheta,dVolHtCapBulk_dCanWat,dVolHtCapBulk_dTk,dVolHtCapBulk_dTkCanopy)
-  integer(i4b),value :: nGRU,nSoil,maxSnowLayers
-  integer(i4b),intent(in) :: nSnow(nGRU)
-  integer(i4b),intent(in) :: ixDomainType_subset(4+2*(nSoil+maxSnowLayers+1),nGRU), ixControlVolume(4+2*(nSoil+maxSnowLayers+1),nGRU), ixStateType(4+2*(nSoil+maxSnowLayers+1),nGRU)
-  real(rkind),intent(in) :: canopyDepth(nGRU),scalarCanopyIce(nGRU),scalarCanopyLiquid(nGRU),scalarCanopyTemp(nGRU)
-  real(rkind),intent(in) :: mLayerVolFracIce(nSoil+maxSnowLayers+1,nGRU),mLayerVoLFracLiq(nSoil+maxSnowLayers+1,nGRU),mLayerTemp(nSoil+maxSnowLayers+1,nGRU),mLayerMatricHead(nSoil,nGRU)
-  real(rkind),intent(in) :: dTheta_dTkCanopy(nGRU),scalarFracLiqVeg(nGRU),mLayerdTheta_dTk(nSoil+maxSnowLayers,nGRU),mLayerFracLiqSnow(maxSnowLayers+1,nGRU),dVolTot_dPsi0(nSoil,nGRU)
-  real(rkind),intent(in) :: specificHeatVeg(nGRU),maxMassVegetation(nGRU),iden_soil(nSoil,nGRU),theta_sat(nSoil,nGRU)
-  real(rkind),intent(inout) :: heatCapVeg(nGRU),mLayerHeatCap(nSoil+maxSnowLayers+1,nGRU),dVolHtCapBulk_dPsi0(nSoil,nGRU),dVolHtCapBulk_dTheta(nSoil+maxSnowLayers+1,nGRU),dVolHtCapBulk_dCanWat(nGRU),dVolHtCapBulk_dTk(nSoil+maxSnowLayers,nGRU),dVolHtCapBulk_dTkCanopy(nGRU)
+  integer(i4b),value :: nGRU,maxSnowLayers
+  integer(i4b),intent(in) :: nSnow(:)
+  integer(i4b),intent(in) :: ixDomainType_subset(:,:), ixControlVolume(:,:), ixStateType(:,:)
+  real(rkind),intent(in) :: canopyDepth(:),scalarCanopyIce(:),scalarCanopyLiquid(:),scalarCanopyTemp(:)
+  real(rkind),intent(in) :: mLayerVolFracIce(:,:),mLayerVoLFracLiq(:,:),mLayerTemp(:,:),mLayerMatricHead(:,:)
+  real(rkind),intent(in) :: dTheta_dTkCanopy(:),scalarFracLiqVeg(:),mLayerdTheta_dTk(:,:),mLayerFracLiqSnow(maxSnowLayers+1,nGRU),dVolTot_dPsi0(:,:)
+  real(rkind),intent(in) :: specificHeatVeg(:),maxMassVegetation(:),iden_soil(:,:),theta_sat(:,:)
+  real(rkind),intent(inout) :: heatCapVeg(:),mLayerHeatCap(:,:),dVolHtCapBulk_dPsi0(:,:),dVolHtCapBulk_dTheta(:,:),dVolHtCapBulk_dCanWat(:),dVolHtCapBulk_dTk(:,:),dVolHtCapBulk_dTkCanopy(:)
     integer(i4b) :: iGRU
     integer(i4b) :: err
     iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
 
     if (iGRU .gt. nGRU) return
-    call computHeatCapAnalytic(canopyDepth,scalarCanopyIce,scalarCanopyLiquid,scalarCanopyTemp,&
+    call heatCapacity(canopyDepth,scalarCanopyIce,scalarCanopyLiquid,scalarCanopyTemp,&
     mLayerVolFracIce(:,iGRU),mLayerVolFracLiq(:,iGRU),mLayerTemp(:,iGRU),mLayerMatricHead(:,iGRU),&
     dTheta_dTkCanopy,scalarFracLiqVeg,mLayerdTheta_dTk(:,iGRU),mLayerFracLiqSnow(:,iGRU),dVolTot_dPsi0(:,iGRU),&
     specificHeatVeg,maxMassVegetation,iden_soil(:,iGRU),theta_sat(:,iGRU),&
@@ -212,7 +294,7 @@ heatCapVeg,mLayerHeatCap,dVolHtCapBulk_dPsi0,dVolHtCapBulk_dTheta,dVolHtCapBulk_
     err)
 end subroutine
 
-attributes(device) subroutine computHeatCapAnalytic(&
+attributes(device) subroutine heatCapacity(&
                       ! input: state variables
                       canopyDepth_,             & ! intent(in):    canopy depth (m)
                       scalarCanopyIce_,         & ! intent(in):    trial value for mass of ice on the vegetation canopy (kg m-2)
@@ -293,25 +375,6 @@ attributes(device) subroutine computHeatCapAnalytic(&
   real(rkind)                     :: Tcrit                   ! temperature where all water is unfrozen (K)
   integer(i4b) :: iGRU
   iGRU = get_iGRU()
-  ! --------------------------------------------------------------------------------------------------------------------------------
-  ! associate variables in data structure
-  ! associate(&
-  !   ! input: coordinate variables
-  !   ! nSnow                   => indx_data%var(iLookINDEX%nSnow)%dat(1)             ,& ! intent(in): number of snow layers
-  !   ! mapping between the full state vector and the state subset
-  !   ! ixMapFull2Subset        => indx_data%var(iLookINDEX%ixMapFull2Subset)%dat     ,& ! intent(in): [i4b(:)] list of indices in the state subset for each state in the full state vector
-  !   ! ixMapSubset2Full        => indx_data%var(iLookINDEX%ixMapSubset2Full)%dat     ,& ! intent(in): [i4b(:)] [state subset] list of indices of the full state vector in the state subset
-  !   ! type of domain, type of state variable, and index of control volume within domain
-  !   ! ixDomainType_subset     => indx_data%var(iLookINDEX%ixDomainType_subset)%dat  ,& ! intent(in): [i4b(:)] [state subset] id of domain for desired model state variables
-  !   ! ixControlVolume         => indx_data%var(iLookINDEX%ixControlVolume)%dat      ,& ! intent(in): [i4b(:)] index of the control volume for different domains (veg, snow, soil)
-  !   ! ixStateType             => indx_data%var(iLookINDEX%ixStateType)%dat          ,& ! intent(in): [i4b(:)] indices defining the type of the state (iname_nrgLayer...)
-  !   ! input: heat capacity and thermal conductivity
-  !   specificHeatVeg         => mpar_data%var(iLookPARAM%specificHeatVeg)%dat(1)   ,& ! intent(in): specific heat of vegetation (J kg-1 K-1)
-  !   maxMassVegetation       => mpar_data%var(iLookPARAM%maxMassVegetation)%dat(1) ,& ! intent(in): maximum mass of vegetation (kg m-2)
-  !   ! input: depth varying soil parameters
-  !   iden_soil               => mpar_data%var(iLookPARAM%soil_dens_intr)%dat       ,& ! intent(in): intrinsic density of soil (kg m-3)
-  !   theta_sat               => mpar_data%var(iLookPARAM%theta_sat)%dat             & ! intent(in): soil porosity (-)
-  !   )  ! end associate statement
     ! --------------------------------------------------------------------------------------------------------------------------------
     ! initialize error control
     err=0!; message="computHeatCapAnalytic/"
@@ -377,7 +440,7 @@ attributes(device) subroutine computHeatCapAnalytic(&
                                      iden_water                * Cp_water * mLayerVolFracLiq(iLayer)                 + & ! liquid water component
                                      iden_air                  * Cp_air   * ( theta_sat(ixControlIndex) - (mLayerVolFracIce(iLayer) + mLayerVolFracLiq(iLayer)) )! air component
            ! derivatives
-           dVolHtCapBulk_dTheta(iLayer) = realMissing ! do not use
+           dVolHtCapBulk_dTheta(iLayer) = iden_water* Cp_water ! shouldn't need, but compute anyway
            Tcrit = crit_soilT( mLayerMatricHead(ixControlIndex) )
            if( mLayerTemp(iLayer) < Tcrit)then
              dVolHtCapBulk_dPsi0(ixControlIndex) = (iden_ice * Cp_ice   - iden_air * Cp_air) * dVolTot_dPsi0(ixControlIndex)
@@ -393,26 +456,25 @@ attributes(device) subroutine computHeatCapAnalytic(&
 
   ! end associate
 
-end subroutine computHeatCapAnalytic
+end subroutine heatCapacity
 
 ! **********************************************************************************************************
-! public subroutine computCm: compute diagnostic energy variables (change in enthTemp with water)
-!   NOTE: computing on whole vector, could just compute on state subset
+! public subroutine heatAdvectWat: compute diagnostic energy variable Cm (change in enthTemp with water)
 ! **********************************************************************************************************
-attributes(global) subroutine computCm_kernel(nGRU,nSoil,maxSnowLayers,&
+attributes(global) subroutine heatAdvectWat_kernel(nGRU,maxSnowLayers,&
   canopyDepth,scalarCanopyTemp,mLayerTemp,mLayerMatricHead,&
   snowfrz_scale,nSnow,&
   ixDomainType_subset,ixControlVolume,ixStateType,&
   scalarCanopyCm,mLayerCm,&
   dCm_dPsi0,dCm_dTk,dCm_dTkCanopy)
-  integer(i4b),value :: nGRU,nSoil,maxSnowLayers
-  real(rkind),intent(in) :: canopyDepth(nGRU),scalarCanopyTemp(nGRU)
-  real(rkind),intent(in) :: mLayerTemp(nSoil+maxSnowLayers+1,nGRU),mLayerMatricHead(nSoil,nGRU)
-  real(rkind),intent(in) :: snowfrz_scale(nGRU)
-  integer(i4b),intent(in) :: nSnow(nGRU)
-  integer(i4b),intent(in) :: ixDomainType_subset(2*(nSoil+maxSnowLayers+1)+4,nGRU), ixControlVolume(2*(nSoil+maxSnowLayers+1)+4,nGRU), ixStateType(2*(nSoil+maxSnowLayers+1)+4,nGRU)
-  real(rkind),intent(inout) :: scalarCanopyCm(nGRU), mLayerCm(nSoil+maxSnowLayers+1,nGRU)
-  real(rkind),intent(inout) :: dCm_dPsi0(nSOil,nGRU),dCm_dTk(nSoil+maxSnowLayers,nGRU),dCm_dTkCanopy(nGRU)
+  integer(i4b),value :: nGRU,maxSnowLayers
+  real(rkind),intent(in) :: canopyDepth(:),scalarCanopyTemp(:)
+  real(rkind),intent(in) :: mLayerTemp(:,:),mLayerMatricHead(:,:)
+  real(rkind),intent(in) :: snowfrz_scale(:)
+  integer(i4b),intent(in) :: nSnow(:)
+  integer(i4b),intent(in) :: ixDomainType_subset(:,:), ixControlVolume(:,:), ixStateType(:,:)
+  real(rkind),intent(inout) :: scalarCanopyCm(:), mLayerCm(:,:)
+  real(rkind),intent(inout) :: dCm_dPsi0(:,:),dCm_dTk(:,:),dCm_dTkCanopy(:)
   integer(i4b) :: err
 
     integer(i4b) :: iGRU
@@ -420,14 +482,14 @@ attributes(global) subroutine computCm_kernel(nGRU,nSoil,maxSnowLayers,&
 
     if (iGRU .gt. nGRU) return
 
-    call computCm(canopyDepth,scalarCanopyTemp,mLayerTemp(:,iGRU),&
+    call heatAdvectWat(canopyDepth,scalarCanopyTemp,mLayerTemp(:,iGRU),&
     mLayerMatricHead(:,iGRU),snowfrz_scale,nSnow,&
     ixDomainType_subset(:,iGRU),ixControlVolume(:,iGRU),ixStateType(:,iGRU),&
     scalarCanopyCm,mLayerCm(:,iGRU),dCm_dPsi0(:,iGRU),dCm_dTk(:,iGRU),dCm_dTkCanopy,err)
 end subroutine
 
 
-attributes(device) subroutine computCm(&
+attributes(device) subroutine heatAdvectWat(&
                       ! input: state variables
                       canopyDepth_,             & ! intent(in):  depth of the vegetation canopy (m)
                       scalarCanopyTemp_,        & ! intent(in):  value of canopy temperature (K)
@@ -590,7 +652,7 @@ attributes(device) subroutine computCm(&
 
   ! end associate
 
-end subroutine computCm
+end subroutine heatAdvectWat
 
 
 end module computHeatCap_module

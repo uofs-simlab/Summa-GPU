@@ -21,7 +21,7 @@
 module allocspace_module
 
 ! data types
-USE nrtype
+USE nr_type
 
 ! provide access to the derived types to define the data structures
 USE data_types,only:&
@@ -57,8 +57,8 @@ USE data_types,only:var_info               ! data type for metadata
 USE globalData,only:integerMissing         ! missing integer
 USE globalData,only:realMissing            ! missing real number
 
-USE globalData,only: nTimeDelay            ! number of timesteps in the time delay histogram
-USE globalData,only: nSpecBand             ! number of spectral bands
+USE globalData,only:nTimeDelay             ! number of timesteps in the time delay histogram
+USE globalData,only:nSpecBand              ! number of spectral bands
 
 ! access variable types
 USE var_lookup,only:iLookVarType           ! look up structure for variable typed
@@ -111,20 +111,18 @@ contains
   class is (gru_int8);          if(allocated(dataStruct%gru))then; check=.true.; else; allocate(dataStruct%gru(nGRU),stat=err); end if
   class is (gru_intVec);        if(allocated(dataStruct%gru))then; check=.true.; else; allocate(dataStruct%gru(nGRU),stat=err); end if
   class is (gru_double);        if(allocated(dataStruct%gru))then; check=.true.; else; allocate(dataStruct%gru(nGRU),stat=err); end if
-  class is (bpar_data_device); call dataStruct%allocate(nGRU); return;
   class is (gru_doubleVec);     if(allocated(dataStruct%gru))then; check=.true.; else; allocate(dataStruct%gru(nGRU),stat=err); end if
-  class is (bvar_stat_device); call allocGlobal_bvarStat(dataStruct,nGRU); return;
-  class is (bvar_data_device); call allocGlobal_bvarStruct(dataStruct,nGRU); return;
+  class is (var_dlength_device_stat); call allocGlobal_stat(metaStruct,dataStruct,nGRU); return;
 
   ! gru+hru dimensions
-  class is (type_data_device); call allocGlobal_type(dataStruct,nGRU); return;
+  class is (var_i_device); call allocGlobal_type(metaStruct,dataStruct,nGRU); return;
   class is (gru_hru_int);       if(allocated(dataStruct%gru))then; check=.true.; else; allocate(dataStruct%gru(nGRU),stat=err); end if
   class is (gru_hru_int8);      if(allocated(dataStruct%gru))then; check=.true.; else; allocate(dataStruct%gru(nGRU),stat=err); end if
   class is (gru_hru_intVec);    if(allocated(dataStruct%gru))then; check=.true.; else; allocate(dataStruct%gru(nGRU),stat=err); end if
-  class is (attr_data_device); call allocGlobal_attr(dataStruct,nGRU); return;
+  class is (var_d_device); call allocGlobal_attr(metaStruct,dataStruct,nGRU); return;
   class is (gru_hru_double);    if(allocated(dataStruct%gru))then; check=.true.; else; allocate(dataStruct%gru(nGRU),stat=err); end if
   class is (gru_hru_doubleVec); if(allocated(dataStruct%gru))then; check=.true.; else; allocate(dataStruct%gru(nGRU),stat=err); end if
-  class is (mpar_data_device); call allocGlobal_param(dataStruct,nGRU,gru_struc(1)%hruInfo(1)%nSoil); return
+  class is (var_dlength_device); call allocGlobal_param(metaStruct,dataStruct,nGRU,gru_struc(1)%hruInfo(1)%nSoil); return
  ! gru+hru+z dimensions
   class is (gru_hru_z_vLookup); if(allocated(dataStruct%gru))then; check=.true.; else; allocate(dataStruct%gru(nGRU),stat=err); end if
   class is (zLookup_device); call allocGlobal_lookup(dataStruct,gru_struc(1)%hruInfo(1)%nSoil,nGRU); return;
@@ -214,36 +212,26 @@ contains
 
  end subroutine allocGlobal
 
-  subroutine allocGlobal_attr(dataStruct,nGRU)
+  subroutine allocGlobal_attr(metaStruct,dataStruct,nGRU)
     use device_data_types
-    type(attr_data_device) :: dataStruct
+    type(var_info) :: metaStruct(:)
+    type(var_d_device) :: dataStruct
     integer(i4b) :: nGRU
-    allocate(dataStruct%latitude(nGRU))
-    allocate(dataStruct%longitude(nGRU))
-    allocate(dataStruct%elevation(nGRU))
-    allocate(dataStruct%tan_slope(nGRU))
-    allocate(dataStruct%contourLength(nGRU))
-    allocate(dataStruct%HRUarea(nGRU))
-    allocate(dataStruct%mHeight(nGRU))
-    allocate(dataStruct%aspect(nGRU))
+    integer(i4b) :: iVar
+    allocate(dataStruct%var(size(metaStruct)))
+    do iVar=1,size(metaStruct)
+      allocate(dataStruct%var(iVar)%dat(nGRU))
+    end do
   end subroutine
 
-  subroutine allocGlobal_bvarStat(dataStruct,nGRU)
+  subroutine allocGlobal_Stat(metaStruct,dataStruct,nGRU)
     use device_data_types
     use initialize_device
-    type(bvar_stat_device) :: dataStruct
+    type(var_info),intent(in)       :: metaStruct(:)  ! metadata structure
+    type(var_dlength_device_stat) :: dataStruct
     integer(i4b) :: nGRU
-    call allocate_device_bvar_stat(dataStruct,nGRU)
+    call allocate_device_stat(metaStruct,dataStruct,nGRU)
   end subroutine
-
-  subroutine allocGlobal_bvarStruct(dataStruct,nGRU)
-    use device_data_types
-    use initialize_device
-    type(bvar_data_device) :: dataStruct
-    integer(i4b) :: nGRU
-    ! call allocate_device_bvar_data(dataStruct,nGRU)
-  end subroutine
-
 
  subroutine allocGlobal_lookup(dataStruct, nSoil, nGRU)
   use device_data_types
@@ -260,187 +248,52 @@ contains
     allocate(dataStruct%deriv2(nLook,nSoil,nGRU))
   end subroutine
 
-  subroutine allocGlobal_type(dataStruct, nGRU)
-    use device_data_types,only: type_data_device
-    type(type_data_device) :: dataStruct
+  subroutine allocGlobal_type(meta,dataStruct, nGRU)
+    use device_data_types,only: var_i_device
+    type(var_info),intent(in)       :: meta(:)
+    type(var_i_device) :: dataStruct
     integer(i4b) :: nGRU
-    allocate(dataStruct%vegTypeIndex(nGRU))
-    allocate(dataStruct%soilTypeIndex(nGRU))
-    allocate(dataStruct%slopeTypeIndex(nGRU))
-    allocate(dataStruct%downHRUindex(nGRU))
+    integer(i4b) :: iVar
+    allocate(dataStruct%var(size(meta)))
+    do iVar=1,size(meta)
+      allocate(dataStruct%var(iVar)%dat(nGRU))
+    end do
   end subroutine
 
-  subroutine allocGlobal_param(dataStruct, nGRU, nSoil)
-    use device_data_types,only: mpar_data_device
-    implicit none
-    type(mpar_data_device) :: dataStruct
-    integer(i4b) :: nGRU, nSoil
+  subroutine allocGlobal_param(metaStruct,dataStruct, nGRU, nSoil)
+    use device_data_types,only:var_dlength_device
+    USE get_ixName_module,only:get_varTypeName       ! to access type strings for error messages
 
-        allocate(dataStruct%k_soil_(nSoil,nGRU))
-    allocate(dataStruct%k_macropore_(nSoil,nGRU))
-    allocate(dataStruct%compactedDepth_(nGRU))
-  allocate(dataStruct%soil_dens_intr_(nSoil,nGRU))
-  allocate(dataStruct%thCond_soil_(nSoil,nGRU))
-  allocate(dataStruct%frac_sand_(nSoil,nGRU))
-  allocate(dataStruct%frac_clay_(nSoil,nGRU))
-  allocate(dataStruct%frac_silt_(nSoil,nGRU))
-  allocate(dataStruct%snowfrz_scale_(nGRU))
-  allocate(dataStruct%specificHeatVeg_(nGRU))
-  allocate(dataStruct%maxMassVegetation_(nGRU))
-  allocate(dataStruct%Fcapil_(nGRU))
-  allocate(dataStruct%k_snow_(nGRU))
-  allocate(dataStruct%mw_exp_(nGRU))
-  allocate(dataStruct%fixedThermalCond_snow_(nGRU))
-  allocate(dataStruct%rootScaleFactor1_(nGRU))
-allocate(dataStruct%rootScaleFactor2_(nGRU))
-allocate(dataStruct%rootDistExp_(nGRU))
-    allocate(dataStruct%Louis79_bparam_(nGRU))
-allocate(dataStruct%Louis79_cStar_(nGRU))
-allocate(dataStruct%Mahrt87_eScale_(nGRU))
-    allocate(dataStruct%aquiferBaseflowExp_(nGRU))
-    allocate(dataStruct%aquiferBaseflowRate_(nGRU))
-    allocate(dataStruct%aquiferScaleFactor_(nGRU))
-    allocate(dataStruct%canopyDrainageCoeff_(nGRU))
-    allocate(dataStruct%canopyWettingExp_(nGRU))
-    allocate(dataStruct%canopyWettingFactor_(nGRU))
-    allocate(dataStruct%critAquiferTranspire_(nGRU))
-allocate(dataStruct%critRichNumber_(nGRU))
-allocate(dataStruct%critSoilTranspire_(nGRU))
-allocate(dataStruct%critSoilWilting_(nGRU))
-allocate(dataStruct%f_impede_(nGRU))
-    allocate(dataStruct%heightCanopyBottom_(nGRU))
-    allocate(dataStruct%heightCanopyTop_(nGRU))
-    allocate(dataStruct%kAnisotropic_(nGRU))
-    allocate(dataStruct%leafDimension_(nGRU))
-    allocate(dataStruct%leafExchangeCoeff_(nGRU))
-    allocate(dataStruct%lowerBoundHead_(nGRU))
-allocate(dataStruct%lowerBoundTemp_(nGRU))
-allocate(dataStruct%lowerBoundTheta_(nGRU))
-    allocate(dataStruct%minStomatalResistance_(nGRU))
-    allocate(dataStruct%mpExp_(nGRU))
-    allocate(dataStruct%plantWiltPsi_(nGRU))
-    allocate(dataStruct%qSurfScale_(nGRU))
-allocate(dataStruct%rootingDepth_(nGRU))
-allocate(dataStruct%soilIceCV_(nGRU))
-allocate(dataStruct%soilIceScale_(nGRU))
-    allocate(dataStruct%soilStressParam_(nGRU))
-    allocate(dataStruct%specificStorage_(nGRU))
-    allocate(dataStruct%theta_mp_(nGRU))
-    allocate(dataStruct%theta_res_(nSoil,nGRU))
-    allocate(dataStruct%theta_sat_(nSoil,nGRU))
-    allocate(dataStruct%throughfallScaleRain_(nGRU))
-    allocate(dataStruct%upperBoundHead_(nGRU))
-    allocate(dataStruct%upperBoundTemp_(nGRU))
-    allocate(dataStruct%upperBoundTheta_(nGRU))
-    allocate(dataStruct%vGn_alpha_(nSoil,nGRU))
-    allocate(dataStruct%vGn_n_(nSoil,nGRU))
-    allocate(dataStruct%wettingFrontSuction_(nGRU))
-    allocate(dataStruct%windReductionParam_(nGRU))
-    allocate(dataStruct%z0Canopy_(nGRU))
-    allocate(dataStruct%z0Snow_(nGRU))
-    allocate(dataStruct%z0Soil_(nGRU))
-    allocate(dataStruct%zScale_TOPMODEL_(nGRU))
-    allocate(dataStruct%zpdFraction_(nGRU))
-    allocate(dataStruct%Kc25_(nGRU))
-allocate(dataStruct%Ko25_(nGRU))
-allocate(dataStruct%Kc_qFac_(nGRU))
-allocate(dataStruct%Ko_qFac_(nGRU))
-allocate(dataStruct%kc_Ha_(nGRU))
-allocate(dataStruct%ko_Ha_(nGRU))
-allocate(dataStruct%vcmax25_canopyTop_(nGRU))
-allocate(dataStruct%vcmax_qFac_(nGRU))
-allocate(dataStruct%vcmax_Ha_(nGRU))
-allocate(dataStruct%vcmax_Hd_(nGRU))
-allocate(dataStruct%vcmax_Sv_(nGRU))
-allocate(dataStruct%vcmax_Kn_(nGRU))
-allocate(dataStruct%jmax25_scale_(nGRU))
-allocate(dataStruct%jmax_Ha_(nGRU))
-allocate(dataStruct%jmax_Hd_(nGRU))
-allocate(dataStruct%jmax_Sv_(nGRU))
-allocate(dataStruct%fractionJ_(nGRU))
-allocate(dataStruct%quantamYield_(nGRU))
-allocate(dataStruct%vpScaleFactor_(nGRU))
-allocate(dataStruct%cond2photo_slope_(nGRU))
-allocate(dataStruct%minStomatalConductance_(nGRU))
-    allocate(dataStruct%fieldCapacity_(nGRU))
-    allocate(dataStruct%absTolTempCas)
-    allocate(dataStruct%relTolTempCas)
-    allocate(dataStruct%absTolTempVeg)
-    allocate(dataStruct%relTolTempVeg)
-    allocate(dataStruct%absTolWatVeg)
-    allocate(dataStruct%relTolWatVeg)
-    allocate(dataStruct%absTolTempSoilSnow)
-    allocate(dataStruct%relTolTempSoilSnow)
-    allocate(dataStruct%absTolWatSnow)
-    allocate(dataStruct%relTolWatSnow)
-    allocate(dataStruct%absTolMatric)
-    allocate(dataStruct%relTolMatric)
-    allocate(dataStruct%absTolAquifr)
-    allocate(dataStruct%relTolAquifr)
-    allocate(dataStruct%refInterceptCapRain_(nGRU))
-allocate(dataStruct%refInterceptCapSnow_(nGRU))
-allocate(dataStruct%Frad_vis_(nGRU))
-allocate(dataStruct%Frad_direct_(nGRU))
-allocate(dataStruct%directScale_(nGRU))
-    allocate(dataStruct%albedoMax_(nGRU))
-    allocate(dataStruct%albedoMinWinter_(nGRU))
-    allocate(dataStruct%albedoMinSpring_(nGRU))
-    allocate(dataStruct%albedoMaxVisible_(nGRU))
-    allocate(dataStruct%albedoMinVisible_(nGRU))
-    allocate(dataStruct%albedoMaxNearIR_(nGRU))
-    allocate(dataStruct%albedoMinNearIR_(nGRU))
-    allocate(dataStruct%albedoDecayRate_(nGRU))
-allocate(dataStruct%tempScalGrowth_(nGRU))
-allocate(dataStruct%albedoSootLoad_(nGRU))
-allocate(dataStruct%albedoRefresh_(nGRU))
-allocate(dataStruct%snowUnloadingCoeff_(nGRU))
-allocate(dataStruct%ratioDrip2Unloading_(nGRU))
-allocate(dataStruct%minTempUnloading_(nGRU))
-allocate(dataStruct%rateTempUnloading_(nGRU))
-allocate(dataStruct%minWindUnloading_(nGRU))
-allocate(dataStruct%rateWindUnloading_(nGRU))
-allocate(dataStruct%densScalGrowth_(nGRU))
-allocate(dataStruct%grainGrowthRate_(nGRU))
-allocate(dataStruct%densScalOvrbdn_(nGRU))
-allocate(dataStruct%tempScalOvrbdn_(nGRU))
-allocate(dataStruct%baseViscosity_(nGRU))
-allocate(dataStruct%zmax_(nGRU))
-allocate(dataStruct%zmin_(nGRU))
-allocate(dataStruct%zminLayer1_(nGRU))
-allocate(dataStruct%zminLayer2_(nGRU))
-allocate(dataStruct%zminLayer3_(nGRU))
-allocate(dataStruct%zminLayer4_(nGRU))
-allocate(dataStruct%zminLayer5_(nGRU))
-allocate(dataStruct%zmaxLayer1_lower_(nGRU))
-allocate(dataStruct%zmaxLayer2_lower_(nGRU))
-allocate(dataStruct%zmaxLayer3_lower_(nGRU))
-allocate(dataStruct%zmaxLayer4_lower_(nGRU))
-allocate(dataStruct%zmaxLayer1_upper_(nGRU))
-allocate(dataStruct%zmaxLayer2_upper_(nGRU))
-allocate(dataStruct%zmaxLayer3_upper_(nGRU))
-allocate(dataStruct%zmaxLayer4_upper_(nGRU))
-    allocate(dataStruct%newSnowDenMin_(nGRU))
-allocate(dataStruct%newSnowDenMult_(nGRU))
-allocate(dataStruct%newSnowDenScal_(nGRU))
-allocate(dataStruct%constSnowDen_(nGRU))
-allocate(dataStruct%newSnowDenAdd_(nGRU))
-allocate(dataStruct%newSnowDenMultTemp_(nGRU))
-allocate(dataStruct%newSnowDenMultWind_(nGRU))
-allocate(dataStruct%newSnowDenMultAnd_(nGRU))
-allocate(dataStruct%newSnowDenBase_(nGRU))
-allocate(dataStruct%tempRangeTimestep_(nGRU))
-allocate(dataStruct%tempCritRain_(nGRU))
-allocate(dataStruct%frozenPrecipMultip_(nGRU))
-allocate(dataStruct%minwind_(nGRU))
-allocate(dataStruct%winterSAI_(nGRU))
-allocate(dataStruct%summerLAI_(nGRU))
-allocate(dataStruct%FUSE_Ac_max_(nGRU))
-allocate(dataStruct%FUSE_phi_tens_(nGRU))
-allocate(dataStruct%FUSE_b_(nGRU))
-allocate(dataStruct%FUSE_lambda_(nGRU))
-allocate(dataStruct%FUSE_chi_(nGRU))
-allocate(dataStruct%FUSE_mu_(nGRU))
-allocate(dataStruct%FUSE_n_(nGRU))
+    implicit none
+    type(var_dlength_device) :: dataStruct
+    integer(i4b) :: nGRU, nSoil
+    type(var_info) :: metaStruct(:)
+    integer(i4b) :: iVar, err
+
+    allocate(dataStruct%var(size(metaStruct)))
+    do iVar=1,size(dataStruct%var)
+      select case(metaStruct(iVar)%vartype)
+        case(iLookVarType%scalarv); allocate(dataStruct%var(iVar)%dat(1,nGRU),stat=err)
+        case(iLookVarType%wLength); allocate(dataStruct%var(iVar)%dat(nSpecBand,nGRU),stat=err)
+        case(iLookVarType%midSnow); allocate(dataStruct%var(iVar)%dat(1,nGRU),stat=err)
+        case(iLookVarType%midSoil); allocate(dataStruct%var(iVar)%dat(nSoil,nGRU),stat=err)
+        case(iLookVarType%midToto); allocate(dataStruct%var(iVar)%dat(1,nGRU),stat=err)
+        case(iLookVarType%ifcSnow); allocate(dataStruct%var(iVar)%dat(0:1,nGRU),stat=err)
+        case(iLookVarType%ifcSoil); allocate(dataStruct%var(iVar)%dat(0:nSoil,nGRU),stat=err)
+        case(iLookVarType%ifcToto); allocate(dataStruct%var(iVar)%dat(0:1,nGRU),stat=err)
+        case(iLookVarType%parSoil); allocate(dataStruct%var(iVar)%dat(nSoil,nGRU),stat=err)
+        case(iLookVarType%routing); allocate(dataStruct%var(iVar)%dat(nTimeDelay,nGRU),stat=err)
+        case(iLookVarType%outstat); allocate(dataStruct%var(iVar)%dat(maxvarFreq*2,nGRU),stat=err)
+        case(iLookVarType%unknown); allocate(dataStruct%var(iVar)%dat(1,nGRU),stat=err)  ! unknown=special (and valid) case that is resized later (initialize with one-length vector)
+        case default; err=40; 
+        print*, "unknownVariableType[name='"//trim(metaStruct(iVar)%varname)//"'; type='"//trim(get_varTypeName(metaStruct(iVar)%vartype))//"']"
+      end select
+      if (.not. allocated(dataStruct%var(iVar)%dat)) allocate(dataStruct%var(iVar)%dat(1,1))
+    end do
+    do iVar=1,size(dataStruct%var)
+      dataStruct%var(iVar)%dat = realMissing
+    end do
+
 end subroutine
 
  ! ************************************************************************************************

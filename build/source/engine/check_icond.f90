@@ -19,11 +19,19 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module check_icond_module
-USE nrtype
+use nr_type
+
+! constants
+USE globalData,only:verySmall        ! a small number
 
 ! access missing values
 USE globalData,only:integerMissing   ! missing integer
 USE globalData,only:realMissing      ! missing real number
+
+#ifdef _CUDA
+use summa_errors
+#endif
+
 
 implicit none
 private
@@ -33,20 +41,73 @@ contains
  ! ************************************************************************************************
  ! public subroutine check_icond: read model initial conditions
  ! ************************************************************************************************
-attributes(device) subroutine check_icond(checkEnthalpy,no_icond_enth,use_lookup,mLayerDepth,iLayerHeight,nLayers,nSnow,&
-  scalarSWE_,mLayerVolFracLiq,mLayerVolFracIce,layerType,&
-  vGn_n, vGn_alpha, theta_res, theta_sat,&
-  mLayerTemp,mLayerEnthTemp,mLayerEnthalpy,&
-  temperature,psiLiq_int,deriv2,&
-  mLayerMatricHead,soil_dens_intr,snowfrz_scale,&
-  scalarCanairTemp_,scalarCanairEnthalpy_,&
-  heightCanopyTop_,heightCanopyBottom_,&
-  specificHeatVeg_,maxMassVegetation_,&
-  scalarCanopyTemp_,scalarCanopyEnthTemp_,scalarCanopyEnthalpy_,scalarCanopyIce_,scalarCanopyLiq_,&
-  scalarSnowAlbedo_,albedoMax_,albedoMinWinter_,&
-  spectralSnowAlbedoDiffuse,albedoMaxVisible_,&
-  albedoMinVisible_,albedoMaxNearIR_,albedoMinNearIR_)
- USE nrtype
+#ifdef _CUDA
+#define HDATTR attributes(host,device)
+#else
+#define HDATTR
+#endif
+
+HDATTR subroutine check_icond(&
+#ifndef _CUDA
+                        nGRU,                          & ! intent(in):    number of GRUs and HRUs
+                        progData,                      & ! intent(inout): model prognostic (state) variables
+#else
+                        scalarSnowAlbedo, &
+                        spectralSnowAlbedoDiffuse, &
+                        scalarCanairTemp, &
+                        scalarCanairEnthalpy, &
+                        scalarCanopyTemp, &
+                        scalarCanopyEnthalpy, &
+                        scalarCanopyLiq, &
+                        scalarCanopyIce, &
+                        mLayerTemp, &
+                        mLayerEnthalpy, &
+                        mLayerVolFracLiq, &
+                        mLayerVolFracIce, &
+                        mLayerMatricHead, &
+                        scalarSWE, &
+                        mLayerDepth, &
+                        iLayerHeight, &
+#endif
+#ifndef _CUDA
+                        diagData,                      & ! intent(inout): model diagnostic variables
+#else
+                        scalarCanopyEnthTemp, &
+                        mLayerEnthTemp, &
+#endif
+#ifndef _CUDA
+                        mparData,                      & ! intent(in):    model parameters
+#else
+                        albedoMax, albedoMinWinter, &
+                        albedoMaxVisible, albedoMinVisible, &
+                        albedoMaxNearIR, albedoMinNearIR, &
+                        heightCanopyTop, heightCanopyBottom, &
+                        specificHeatVeg, maxMassVegetation, &
+                        soil_dens_intr, vGn_alpha, vGn_n, theta_sat, theta_res, &
+                        snowfrz_scale, FCapil, &
+#endif
+#ifndef _CUDA
+                        indxData,                      & ! intent(in):    layer index data
+#else
+                        layerType, &
+                        nLayers,nSnow, &
+#endif
+#ifndef _CUDA
+                        lookupData,                    & ! intent(in):    lookup table data
+#else
+                        temperature,psiLiq_int,deriv2, &
+#endif
+                        checkEnthalpy,                 & ! intent(in):    flag if to check enthalpy for consistency
+                        no_icond_enth,                 & ! intent(in):    flag that enthalpy not in initial conditions
+                        use_lookup,                    & ! intent(in):    flag to use the lookup table for soil enthalpy                             
+#ifndef _CUDA
+                        err,message)                     ! intent(out):   error control
+#else
+                        err,status)
+#endif
+ ! --------------------------------------------------------------------------------------------------------
+ ! modules
+ USE nr_type
  USE var_lookup,only:iLookPARAM                          ! variable lookup structure
  USE var_lookup,only:iLookPROG                           ! variable lookup structure
  USE var_lookup,only:iLookDIAG                           ! variable lookup structure
@@ -63,40 +124,80 @@ attributes(device) subroutine check_icond(checkEnthalpy,no_icond_enth,use_lookup
                        gravity,   &                      ! gravitational acceleration           (m s-2)
                        Tfreeze                           ! freezing point of pure water         (K)
  USE snow_utils_module,only:fracliquid                   ! compute volumetric fraction of liquid water in snow based on temperature
- USE updatState_module,only:updateSnow                   ! update snow states
- USE updatState_module,only:updateSoil                   ! update soil states
- USE enthalpyTemp_module,only:T2enthTemp_cas             ! convert temperature to enthalpy for canopy air space
- USE enthalpyTemp_module,only:T2enthTemp_veg             ! convert temperature to enthalpy for vegetation
- USE enthalpyTemp_module,only:T2enthTemp_snow            ! convert temperature to enthalpy for snow
- USE enthalpyTemp_module,only:T2enthTemp_soil            ! convert temperature to enthalpy for soil
- 
+ USE updatState_module,only:updatSnow                    ! update snow states
+ USE updatState_module,only:updatSoil                    ! update soil states
+ USE convertEnthalpyTemp_module,only:T2enthTemp_cas      ! convert temperature to enthalpy for canopy air space
+ USE convertEnthalpyTemp_module,only:T2enthTemp_veg      ! convert temperature to enthalpy for vegetation
+ USE convertEnthalpyTemp_module,only:T2enthTemp_snow     ! convert temperature to enthalpy for snow
+ USE convertEnthalpyTemp_module,only:T2enthTemp_soil     ! convert temperature to enthalpy for soil
  implicit none
 
+ ! --------------------------------------------------------------------------------------------------------
+ ! variable declarations
+ ! dummies
+#ifndef _CUDA
+ integer(i4b),intent(in)               :: nGRU                  ! number of grouped response units
+ type(gru_hru_doubleVec),intent(inout) :: diagData              ! diagnostic vars
+#else
+ real(rkind),intent(inout) :: scalarCanopyEnthTemp
+ real(rkind),intent(inout) :: mLayerEnthTemp(:)
+#endif 
+#ifndef _CUDA
+ type(gru_hru_doubleVec),intent(inout) :: progData              ! prognostic vars
+#else
+  real(rkind),intent(inout) :: scalarSnowAlbedo
+  real(rkind),intent(inout) :: spectralSnowAlbedoDiffuse(:)
+  real(rkind),intent(inout) :: scalarCanairTemp
+  real(rkind),intent(inout) :: scalarCanairEnthalpy
+  real(rkind),intent(inout) :: scalarCanopyTemp
+  real(rkind),intent(inout) :: scalarCanopyEnthalpy
+  real(rkind),intent(inout) :: scalarCanopyLiq
+  real(rkind),intent(inout) :: scalarCanopyIce
+  real(rkind),intent(inout) :: mLayerTemp(:)
+  real(rkind),intent(inout) :: mLayerEnthalpy(:)
+  real(rkind),intent(inout) :: mLayerVolFracLiq(:)
+  real(rkind),intent(inout) :: mLayerVolFracIce(:)
+  real(rkind),intent(inout) :: mLayerMatricHead(:)
+  real(rkind),intent(inout) :: scalarSWE
+  real(rkind),intent(inout) :: mLayerDepth(:)
+  real(rkind),intent(inout) :: iLayerHeight(0:)
+#endif
+#ifndef _CUDA
+ type(gru_hru_doubleVec),intent(in)    :: mparData              ! parameters
+#else
+  real(rkind),intent(in) :: albedoMax, albedoMinWinter
+  real(rkind),intent(in) :: albedoMaxVisible, albedoMinVisible
+  real(rkind),intent(in) :: albedoMaxNearIR, albedoMinNearIR
+  real(rkind),intent(in) :: heightCanopyTop, heightCanopyBottom
+  real(rkind),intent(in) :: specificHeatVeg, maxMassVegetation
+  real(rkind),intent(in) :: soil_dens_intr(:), vGn_alpha(:), vGn_n(:), theta_sat(:), theta_res(:)
+  real(rkind),intent(in) :: snowfrz_scale, FCapil
+#endif
+#ifndef _CUDA
+ type(gru_hru_intVec),intent(in)       :: indxData              ! layer indexes
+#else
   integer(i4b),intent(in) :: nLayers,nSnow
-  real(rkind) :: mLayerDepth(:), iLayerHeight(0:)
-  real(rkind) :: scalarSWE_(:)
-  real(rkind) :: mLayerVolFracLiq(:), mLayerVolFracIce(:)
-  integer(i4b) :: layerType(:)
-  real(rkind),intent(in) :: vGn_n(:)
-  real(rkind),intent(in) :: vGn_alpha(:), theta_res(:), theta_sat(:)
-  real(rkind),intent(in) :: mLayerTemp(:)
-  real(rkind),intent(inout) :: mLayerEnthTemp(:), mLayerEnthalpy(:)
- logical(lgt),intent(in)               :: checkEnthalpy         ! if true either need enthTemp as starting residual value, or for state variable initialization
-  logical(lgt),intent(in)               :: no_icond_enth         ! if true, no enthalpy in icond file
- logical(lgt),intent(in)               :: use_lookup            ! flag to use the lookup table for soil enthalpy, otherwise use hypergeometric function
- real(rkind),intent(in) :: snowfrz_scale
-
+  integer(i4b),intent(in) :: layerType(:)
+#endif
+#ifndef _CUDA
+ type(gru_hru_z_vLookup),intent(in)    :: lookupData            ! lookup table data
+#else
  real(rkind),intent(in) :: temperature(:,:), psiLiq_int(:,:), deriv2(:,:)
- real(rkind) :: mLayerMatricHead(:), soil_dens_intr(:)
- real(rkind) :: scalarCanairTemp_(:), scalarCanairEnthalpy_(:)
- real(rkind),intent(in) :: heightCanopyTop_(:),heightCanopyBottom_(:)
- real(rkind),intent(in) :: specificHeatVeg_(:),maxMassVegetation_(:)
-  real(rkind) :: scalarCanopyTemp_(:),scalarCanopyEnthTemp_(:),scalarCanopyEnthalpy_(:),scalarCanopyIce_(:),scalarCanopyLiq_(:)
-  real(rkind) :: scalarSnowAlbedo_(:), albedoMax_(:), albedoMinWinter_(:)
-  real(rkind) :: spectralSnowAlbedoDiffuse(:)
-  real(rkind) :: albedoMaxVisible_(:), albedoMinVisible_(:), albedoMaxNearIR_(:), albedoMinNearIR_(:)
-
-integer(i4b)                          :: iGRU,iHRU           ! loop index
+#endif
+ logical(lgt),intent(in)               :: checkEnthalpy         ! if true either need enthTemp as starting residual value, or for state variable initialization
+ logical(lgt),intent(in)               :: no_icond_enth         ! if true, no enthalpy in icond file
+ logical(lgt),intent(in)               :: use_lookup            ! flag to use the lookup table for soil enthalpy, otherwise use hypergeometric function
+ integer(i4b),intent(out)              :: err                   ! error code
+#ifndef _CUDA
+ character(*),intent(out)              :: message               ! returned error message
+#else
+  integer(i4b) :: status
+#endif
+ ! locals
+#ifndef _CUDA
+ character(len=256)                    :: cmessage              ! downstream error message
+#endif
+ integer(i4b)                          :: iGRU,iHRU           ! loop index
  ! temporary variables for realism checks
  integer(i4b)                          :: iLayer                ! index of model layer
  integer(i4b)                          :: iSoil                 ! index of soil layer
@@ -105,67 +206,147 @@ integer(i4b)                          :: iGRU,iHRU           ! loop index
  real(rkind)                           :: scalarTheta           ! liquid water equivalent of total water [liquid water + ice] (-)
  real(rkind)                           :: h1,h2                 ! used to check depth and height are consistent
  real(rkind)                           :: kappa                 ! constant in the freezing curve function (m K-1)
+ integer(i4b)                          :: nSoil                 ! number of soil layers
+ integer(i4b)                          :: nSnow                 ! number of snow layers
+ integer(i4b)                          :: nLayers               ! total number of layers
  real(rkind),parameter                 :: xTol=1.e-10_rkind     ! small tolerance to address precision issues
  real(rkind),parameter                 :: canIceTol=1.e-3_rkind ! small tolerance to allow existence of canopy ice for above-freezing temperatures (kg m-2)
- 
-  integer(i4b) :: err
-    iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
-     ! --------------------------------------------------------------------------------------------------------
+ ! --------------------------------------------------------------------------------------------------------
+
+ ! Start procedure here
+ err=0; 
+#ifndef _CUDA
+ message="check_icond/"
+#endif
+
+ ! --------------------------------------------------------------------------------------------------------
  ! Check that the initial conditions do not conflict with parameters, structure, etc.
  ! --------------------------------------------------------------------------------------------------------
 
+ ! --------------------------------------------------------------------------------------------------------
+ ! Check that the initial conditions do not conflict with parameters, structure, etc.
+ ! --------------------------------------------------------------------------------------------------------
+#ifndef _CUDA
+ do iGRU = 1,nGRU
+  do iHRU = 1,gru_struc(iGRU)%hruCount
+    associate(&
+      scalarSnowAlbedo => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%scalarSnowAlbedo)%dat(1), &
+      albedoMax => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%albedoMax)%dat(1), &
+      albedoMinWinter => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%albedoMinWinter)%dat(1), &
+      spectralSnowAlbedo => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%spectralSnowAlbedoDiffuse)%dat, &
+      albedoMaxVisible => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%albedoMaxVisible)%dat(1), &
+      albedoMinVisible => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%albedoMinVisible)%dat(1), &
+      albedoMaxNearIR => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%albedoMaxNearIR)%dat(1), &
+      albedoMinNearIR => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%albedoMinNearIR)%dat(1) &
+      )
+#endif
    ! ensure the spectral average albedo is realistic
-   if(scalarSnowAlbedo_(iGRU) > albedoMax_(iGRU)) &
-      scalarSnowAlbedo_(iGRU) = albedoMax_(iGRU)
-   if(scalarSnowAlbedo_(iGRU) < albedoMinWinter_(iGRU)) &
-      scalarSnowAlbedo_(iGRU) = albedoMinWinter_(iGRU)
+   if(scalarSnowAlbedo > albedoMax) &
+      scalarSnowAlbedo = albedoMax
+   if(scalarSnowAlbedo < albedoMinWinter) &
+      scalarSnowAlbedo = albedoMinWinter
    ! ensure the visible albedo is realistic
-   if(spectralSnowAlbedoDiffuse(1) > albedoMaxVisible_(iGRU)) &
-      spectralSnowAlbedoDiffuse(1) = albedoMaxVisible_(iGRU)
-   if(spectralSnowAlbedoDiffuse(1) < albedoMinVisible_(iGRU)) &
-      spectralSnowAlbedoDiffuse(1) = albedoMinVisible_(iGRU)
+   if(spectralSnowAlbedoDiffuse(1) > albedoMaxVisible) &
+      spectralSnowAlbedoDiffuse(1) = albedoMaxVisible
+   if(spectralSnowAlbedoDiffuse(1) < albedoMinVisible) &
+      spectralSnowAlbedoDiffuse(1) = albedoMinVisible
    ! ensure the nearIR albedo is realistic
-   if(spectralSnowAlbedoDiffuse(2) > albedoMaxNearIR_(iGRU)) &
-      spectralSnowAlbedoDiffuse(2) = albedoMaxNearIR_(iGRU)
-   if(spectralSnowAlbedoDiffuse(2) < albedoMinNearIR_(iGRU)) &
-      spectralSnowAlbedoDiffuse(2) = albedoMinNearIR_(iGRU)
+   if(spectralSnowAlbedoDiffuse(2) > albedoMaxNearIR) &
+      spectralSnowAlbedoDiffuse(2) = albedoMaxNearIR
+   if(spectralSnowAlbedoDiffuse(2) < albedoMinNearIR) &
+      spectralSnowAlbedoDiffuse(2) = albedoMinNearIR
+#ifndef _CUDA
+end associate
+  end do
+ end do
+#endif
 
-    ! ensure the initial conditions are consistent with the constitutive functions
-       ! compute the constant in the freezing curve function (m K-1)
+ ! ensure the initial conditions are consistent with the constitutive functions
+#ifndef _CUDA
+ do iGRU = 1,nGRU
+  do iHRU = 1,gru_struc(iGRU)%hruCount
+
+   ! associate local variables with variables in the data structures
+   associate(&
+   ! state variables in the canopy air space
+   scalarCanairTemp     => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%scalarCanairTemp)%dat(1)     ,& ! canopy air temperature (K)
+   scalarCanairEnthalpy => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%scalarCanairEnthalpy)%dat(1) ,& ! canopy air enthalpy (J m-3)
+   ! state variables in the vegetation canopy
+   scalarCanopyTemp     => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%scalarCanopyTemp)%dat(1)     ,& ! canopy temperature (K)
+   scalarCanopyEnthTemp => diagData%gru(iGRU)%hru(iHRU)%var(iLookDIAG%scalarCanopyEnthTemp)%dat(1) ,& ! canopy temperature component of enthalpy (J m-3)
+   scalarCanopyEnthalpy => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%scalarCanopyEnthalpy)%dat(1) ,& ! canopy enthalpy (J m-3)
+   scalarCanopyLiq      => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%scalarCanopyLiq)%dat(1)      ,& ! mass of liquid water on the vegetation canopy (kg m-2)
+   scalarCanopyIce      => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%scalarCanopyIce)%dat(1)      ,& ! mass of ice on the vegetation canopy (kg m-2)
+   heightCanopyTop      => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%heightCanopyTop)%dat(1)     ,& ! height of the top of the canopy layer (m)
+   heightCanopyBottom   => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%heightCanopyBottom)%dat(1)  ,& ! height of the bottom of the canopy layer (m)
+   specificHeatVeg      => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%specificHeatVeg)%dat(1)     ,& ! specific heat of vegetation (J kg-1 K-1)
+   maxMassVegetation    => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%maxMassVegetation)%dat(1)   ,& ! maximum mass of vegetation (kg m-2)
+   ! state variables in the snow+soil domain
+   mLayerTemp           => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%mLayerTemp)%dat              ,& ! temperature (K)
+   mLayerEnthTemp       => diagData%gru(iGRU)%hru(iHRU)%var(iLookDIAG%mLayerEnthTemp)%dat          ,& ! temperature component of enthalpy (J m-3)
+   mLayerEnthalpy       => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%mLayerEnthalpy)%dat          ,& ! enthalpy (J m-3)
+   mLayerVolFracLiq     => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%mLayerVolFracLiq)%dat        ,& ! volumetric fraction of liquid water in each snow layer (-)
+   mLayerVolFracIce     => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%mLayerVolFracIce)%dat        ,& ! volumetric fraction of ice in each snow layer (-)
+   mLayerMatricHead     => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%mLayerMatricHead)%dat        ,& ! matric head (m)
+   layerType            => indxData%gru(iGRU)%hru(iHRU)%var(iLookINDEX%layerType)%dat              ,& ! type of layer (ix_soil or ix_snow)
+   ! depth varying soil properties
+   soil_dens_intr       => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%soil_dens_intr)%dat         ,& ! intrinsic soil density             (kg m-3)
+   vGn_alpha            => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%vGn_alpha)%dat              ,& ! van Genutchen "alpha" parameter (m-1)
+   vGn_n                => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%vGn_n)%dat                  ,& ! van Genutchen "n" parameter (-)
+   theta_sat            => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%theta_sat)%dat              ,& ! soil porosity (-)
+   theta_res            => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%theta_res)%dat              ,& ! soil residual volumetric water content (-)
+   ! snow parameters
+   snowfrz_scale        => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%snowfrz_scale)%dat(1)       ,& ! scaling parameter for the snow freezing curve (K-1)
+   FCapil               => mparData%gru(iGRU)%hru(iHRU)%var(iLookPARAM%FCapil)%dat(1)               & ! fraction of pore space in tension storage (-)
+   )  ! (associate local variables with model parameters)
+#endif
+   ! compute the constant in the freezing curve function (m K-1)
    kappa  = (iden_ice/iden_water)*(LH_fus/(gravity*Tfreeze))  ! NOTE: J = kg m2 s-2
 
    ! check canopy ice content for unrealistic situations
-   if(scalarCanopyIce_(iGRU) > canIceTol .and. scalarCanopyTemp_(iGRU) > Tfreeze)then
+   if(scalarCanopyIce > canIceTol .and. scalarCanopyTemp > Tfreeze)then
     ! ice content > threshold, terminate run
-    print*, 'canopy ice (=',scalarCanopyIce_(iGRU),') > canIceTol (=',canIceTol,') when canopy temperature (=',scalarCanopyTemp_(iGRU),') > Tfreeze (=',Tfreeze,')'
+#ifdef _CUDA
+    status = err_checkicond_iceTol
+#else
+    write(message,'(A,E22.16,A,E9.3,A,F7.3,A,F7.3,A)') trim(message)//'canopy ice (=',scalarCanopyIce,') > canIceTol (=',canIceTol,') when canopy temperature (=',scalarCanopyTemp,') > Tfreeze (=',Tfreeze,')'
+#endif
     err=20; return
-   else if(scalarCanopyIce_(iGRU) > 0._rkind .and. scalarCanopyTemp_(iGRU) > Tfreeze)then
+   else if(scalarCanopyIce > 0._rkind .and. scalarCanopyTemp > Tfreeze)then
     ! if here, ice content < threshold. Could be sublimation on previous timestep or simply wrong input. Print a warning
-    print*, 'Warning: canopy ice content in restart file (=',scalarCanopyIce_(iGRU),') > 0 when canopy temperature (=',scalarCanopyTemp_(iGRU),') > Tfreeze (=',Tfreeze,'). Continuing.',NEW_LINE('a')
+#ifdef _CUDA
+    print*, 'Warning: canopy ice content in restart file (=',scalarCanopyIce,') > 0 when canopy temperature (=',scalarCanopyTemp,') > Tfreeze (=',Tfreeze,') [iGRU=',iGRU,']. Continuing.'
+#else
+    write(*,'(A,E22.16,A,F7.3,A,F7.3,A)') 'Warning: canopy ice content in restart file (=',scalarCanopyIce,') > 0 when canopy temperature (=',scalarCanopyTemp,') > Tfreeze (=',Tfreeze,'). Continuing.',NEW_LINE('a')
+#endif
    end if
-
-
-   scalarTheta = scalarCanopyIce_(iGRU) + scalarCanopyLiq_(iGRU)
+   scalarTheta = scalarCanopyIce + scalarCanopyLiq
 
    if(checkEnthalpy)then ! enthalpy as state variable or in residual
      if(no_icond_enth)then ! no enthalpy in icond file
        call T2enthTemp_cas(&
-                  scalarCanairTemp_(iGRU),       & ! intent(in): canopy air temperature (K)
-                  scalarCanairEnthalpy_(iGRU))     ! intent(out): enthalpy of the canopy air space (J m-3)
+                  scalarCanairTemp,       & ! intent(in): canopy air temperature (K)
+                  scalarCanairEnthalpy)     ! intent(out): enthalpy of the canopy air space (J m-3)
  
        call T2enthTemp_veg(&
-                  (heightCanopyTop_(iGRU)-heightCanopyBottom_(iGRU)), & ! intent(in): canopy depth (m)
-                  specificHeatVeg_(iGRU),        & ! intent(in): specific heat of vegetation (J kg-1 K-1)
-                  maxMassVegetation_(iGRU),      & ! intent(in): maximum mass of vegetation (kg m-2)
+                  (heightCanopyTop-heightCanopyBottom), & ! intent(in): canopy depth (m)
+                  specificHeatVeg,        & ! intent(in): specific heat of vegetation (J kg-1 K-1)
+                  maxMassVegetation,      & ! intent(in): maximum mass of vegetation (kg m-2)
                   snowfrz_scale,          & ! intent(in): scaling parameter for the snow freezing curve  (K-1)
-                  scalarCanopyTemp_(iGRU),       & ! intent(in): canopy temperature (K)
+                  scalarCanopyTemp,       & ! intent(in): canopy temperature (K)
                   scalarTheta,            & ! intent(in): canopy water content (kg m-2)
-                  scalarCanopyEnthTemp_(iGRU))     ! intent(out): temperature component of enthalpy of the vegetation canopy (J m-3)
-       scalarCanopyEnthalpy_(iGRU) = scalarCanopyEnthTemp_(iGRU) - LH_fus * scalarCanopyIce_(iGRU)/ (heightCanopyTop_(iGRU)-heightCanopyBottom_(iGRU))
+                  scalarCanopyEnthTemp)     ! intent(out): temperature component of enthalpy of the vegetation canopy (J m-3)
+       scalarCanopyEnthalpy = scalarCanopyEnthTemp - LH_fus * scalarCanopyIce/ (heightCanopyTop-heightCanopyBottom)
      else ! enthalpy is in the icond file
-       scalarCanopyEnthTemp_(iGRU) = scalarCanopyEnthalpy_(iGRU) + LH_fus * scalarCanopyIce_(iGRU)/ (heightCanopyTop_(iGRU)-heightCanopyBottom_(iGRU))
+       scalarCanopyEnthTemp = scalarCanopyEnthalpy + LH_fus * scalarCanopyIce/ (heightCanopyTop-heightCanopyBottom)
      end if
    end if
+#ifndef _CUDA
+   ! number of layers
+   nSoil   = gru_struc(iGRU)%hruInfo(iHRU)%nSoil
+   nSnow   = gru_struc(iGRU)%hruInfo(iHRU)%nSnow
+   nLayers = nSoil + nSnow
+#endif
 
    ! loop through all layers
    do iLayer=1,nLayers
@@ -179,66 +360,124 @@ integer(i4b)                          :: iGRU,iHRU           ! loop index
      case(iname_snow)
       scalarTheta = mLayerVolFracIce(iLayer)*(iden_ice/iden_water) + mLayerVolFracLiq(iLayer)
       ! (check liquid water)
-      if(mLayerVolFracLiq(iLayer) < 0._rkind)then;
-       print*, 'cannot initialize the model with volumetric fraction of liquid water < 0: layer = ',iLayer; 
-       err=20; 
-       return; 
-      end if
+      if(mLayerVolFracLiq(iLayer) < 0._rkind)then; 
+#ifdef _CUDA
+status = err_checkicond_VFL0
+#else
+      write(message,'(a,1x,i0)') trim(message)//'cannot initialize the model with volumetric fraction of liquid water < 0: layer = ',iLayer; 
+#endif
+      err=20; return; end if
       if(mLayerVolFracLiq(iLayer) > 1._rkind)then; 
-      print*, 'cannot initialize the model with volumetric fraction of liquid water > 1: layer = ',iLayer; 
-      err=20; 
-      return; 
-      end if
+#ifdef _CUDA
+status = err_checkicond_VFL1
+#else
+      write(message,'(a,1x,i0)') trim(message)//'cannot initialize the model with volumetric fraction of liquid water > 1: layer = ',iLayer; 
+#endif
+      err=20; return; end if
       ! (check ice)
-      if(mLayerVolFracIce(iLayer) > 0.80_rkind)then;
-       print*, 'cannot initialize the model with volumetric fraction of ice > 0.80: layer = ',iLayer; 
-       err=20; 
-       return;
-       end if
+      if(mLayerVolFracIce(iLayer) > 0.80_rkind)then; 
+#ifdef _CUDA
+status=err_checkicond_VFI_high
+#else
+      write(message,'(a,1x,i0)') trim(message)//'cannot initialize the model with volumetric fraction of ice > 0.80: layer = ',iLayer; 
+#endif
+      err=20; return; end if
       if(mLayerVolFracIce(iLayer) < 0.05_rkind)then; 
-       print*, 'cannot initialize the model with volumetric fraction of ice < 0.05: layer = ',iLayer; 
-       err=20; 
-       return; 
-      end if
+#ifdef _CUDA
+status = err_checkicond_VFI_low
+#else
+      write(message,'(a,1x,i0)') trim(message)//'cannot initialize the model with volumetric fraction of ice < 0.05: layer = ',iLayer; 
+#endif
+      err=20; return; end if
       ! check total water
       if(scalarTheta > 0.80_rkind)then; 
-        print*, 'cannot initialize the model with total water fraction [liquid + ice] > 0.80: layer = ',iLayer; 
-        err=20; 
-        return; 
-      end if
+#ifdef _CUDA
+status = err_checkicond_scalarTheta_high
+#else
+      write(message,'(a,1x,i0)') trim(message)//'cannot initialize the model with total water fraction [liquid + ice] > 0.80: layer = ',iLayer; 
+#endif
+      err=20; return; end if
       if(scalarTheta < 0.05_rkind)then; 
-        print*, 'cannot initialize the model with total water fraction [liquid + ice] < 0.05: layer = ',iLayer; 
-        err=20; 
-        return; 
-      end if
+#ifdef _CUDA
+status = err_checkicond_scalarTheta_low
+#else
+      write(message,'(a,1x,i0)') trim(message)//'cannot initialize the model with total water fraction [liquid + ice] < 0.05: layer = ',iLayer; 
+#endif
+      err=20; return; end if
 
      ! ***** soil, no volume expansion
      case(iname_soil)
       iSoil       = iLayer - nSnow
       if(vGn_n(iSoil) <= 1._rkind)then; 
-      print*, 'cannot have van Genutchen n <= 1: soil layer = ',iSoil; 
-      err=20; 
-      return; 
-      end if
+#ifdef _CUDA
+status = err_checkicond_vGn_n
+#else
+      write(message,'(a,1x,i0)') trim(message)//'cannot have van Genutchen n <= 1: soil layer = ',iSoil; 
+#endif
+      err=20; return; end if
       if(vGn_alpha(iSoil) >= 0._rkind)then; 
-      print*, 'cannot have van Genutchen alpha >= 0: soil layer = ',iSoil; 
-      err=20; 
-      return; 
-      end if
+#ifdef _CUDA
+status = err_checkicond_vGn_alpha
+#else
+      write(message,'(a,1x,i0)') trim(message)//'cannot have van Genutchen alpha >= 0: soil layer = ',iSoil; 
+#endif
+      err=20; return; end if
       vGn_m       = 1._rkind - 1._rkind/vGn_n(iSoil)
       scalarTheta = mLayerVolFracIce(iLayer) + mLayerVolFracLiq(iLayer)
       ! (check liquid water)
-      if(mLayerVolFracLiq(iLayer) < theta_res(iSoil)-xTol)then; print*, 'cannot initialize the model with volumetric fraction of liquid water < theta_res: layer = ',iLayer; err=20; return; end if
-      if(mLayerVolFracLiq(iLayer) > theta_sat(iSoil)+xTol)then; print*, 'cannot initialize the model with volumetric fraction of liquid water > theta_sat: layer = ',iLayer; err=20; return; end if
+      if(mLayerVolFracLiq(iLayer) < theta_res(iSoil)-xTol)then; 
+#ifdef _CUDA
+status = err_checkicond_VFL_res
+#else
+      write(message,'(a,1x,i0)') trim(message)//'cannot initialize the model with volumetric fraction of liquid water < theta_res: layer = ',iLayer; 
+#endif
+      err=20; return; end if
+      if(mLayerVolFracLiq(iLayer) > theta_sat(iSoil)+xTol)then; 
+#ifdef _CUDA
+status = err_checkicond_VFL_sat
+#else
+      write(message,'(a,1x,i0)') trim(message)//'cannot initialize the model with volumetric fraction of liquid water > theta_sat: layer = ',iLayer; 
+#endif
+      err=20; return; end if
       ! (check ice)
-      if(mLayerVolFracIce(iLayer) < 0._rkind             )then; print*, 'cannot initialize the model with volumetric fraction of ice < 0: layer = '        ,iLayer; err=20; return; end if
-      if(mLayerVolFracIce(iLayer) > theta_sat(iSoil)+xTol)then; print*, 'cannot initialize the model with volumetric fraction of ice > theta_sat: layer = ',iLayer; err=20; return; end if
+      if(mLayerVolFracIce(iLayer) < 0._rkind             )then; 
+#ifdef _CUDA
+status = err_checkicond_VFI0
+#else
+        write(message,'(a,1x,i0)') trim(message)//'cannot initialize the model with volumetric fraction of ice < 0: layer = '        ,iLayer; 
+#endif
+      err=20; return; end if
+      if(mLayerVolFracIce(iLayer) > theta_sat(iSoil)+xTol)then; 
+#ifdef _CUDA
+status = err_checkicond_VFI_sat
+#else
+        write(message,'(a,1x,i0)') trim(message)//'cannot initialize the model with volumetric fraction of ice > theta_sat: layer = ',iLayer; 
+#endif
+      err=20; return; end if
       ! check total water
-      if(scalarTheta < theta_res(iSoil)-xTol)then; print*, 'cannot initialize the model with total water fraction [liquid + ice] < theta_res: layer = ',iLayer; err=20; return; end if
-      if(scalarTheta > theta_sat(iSoil)+xTol)then; print*, 'cannot initialize the model with total water fraction [liquid + ice] > theta_sat: layer = ',iLayer; err=20; return; end if
+      if(scalarTheta < theta_res(iSoil)-xTol)then; 
+#ifdef _CUDA
+status = err_checkicond_scalarTheta_res
+#else
+      write(message,'(a,1x,i0)') trim(message)//'cannot initialize the model with total water fraction [liquid + ice] < theta_res: layer = ',iLayer; 
+#endif
+      err=20; return; end if
+      if(scalarTheta > theta_sat(iSoil)+xTol)then; 
+#ifdef _CUDA
+status = err_checkicond_scalarTheta_sat
+#else
+      write(message,'(a,1x,i0)') trim(message)//'cannot initialize the model with total water fraction [liquid + ice] > theta_sat: layer = ',iLayer; 
+#endif
+      err=20; return; end if
 
      case default
-      print*, 'Cannot recognize case in initial vol water/ice check: type=', layerType(iLayer)
+#ifdef _CUDA
+status = err_checkicond_layerType
+#else
+      write(*,*) 'Cannot recognize case in initial vol water/ice check: type=', layerType(iLayer)
+      message=trim(message)//'cannot identify layer type'; 
+#endif
+      err=20; return
     end select
 
     ! *****
@@ -251,18 +490,32 @@ integer(i4b)                          :: iGRU,iHRU           ! loop index
 
       ! check that snow temperature is less than freezing
       if(mLayerTemp(iLayer) > Tfreeze)then
-       print*, 'initial snow temperature is greater than freezing'
+#ifdef _CUDA
+status = err_checkicond_SnowTemp
+#else
+       message=trim(message)//'initial snow temperature is greater than freezing'
+#endif
+       err=20; return
       end if
 
       ! ensure consistency among state variables
-      call updateSnow(&
+      call updatSnow(&
                       mLayerTemp(iLayer),             & ! intent(in): temperature (K)
                       scalarTheta,                    & ! intent(in): volumetric fraction of total water (-)
                       snowfrz_scale,                  & ! intent(in): scaling parameter for the snow freezing curve (K-1)
                       mLayerVolFracLiq(iLayer),       & ! intent(out): volumetric fraction of liquid water (-)
                       mLayerVolFracIce(iLayer),       & ! intent(out): volumetric fraction of ice (-)
-                      fLiq                           & ! intent(out): fraction of liquid water (-)
-                      )                     ! intent(out): error control
+#ifdef _CUDA
+                      fLiq)                             ! intent(out): fraction of liquid water (-)
+#else
+                      fLiq,                           & ! intent(out): fraction of liquid water (-)
+                      err,cmessage)                     ! intent(out): error control
+#endif
+      if(err/=0)then; 
+#ifndef _CUDA
+      message=trim(message)//trim(cmessage); 
+#endif
+      return; end if  ! (check for errors)
 
       if(checkEnthalpy)then ! enthalpy as state variable or in residual
         if(no_icond_enth)then ! no enthalpy in icond file
@@ -281,14 +534,23 @@ integer(i4b)                          :: iGRU,iHRU           ! loop index
      case(iname_soil)
 
       ! ensure consistency among state variables
-      call updateSoil(&
+      call updatSoil(&
                       mLayerTemp(iLayer),              & ! intent(in): layer temperature (K)
                       mLayerMatricHead(iLayer-nSnow),  & ! intent(in): matric head (m)
                       vGn_alpha(iSoil),vGn_n(iSoil),theta_sat(iSoil),theta_res(iSoil),vGn_m, & ! intent(in): van Genutchen soil parameters
                       scalarTheta,                     & ! intent(out): volumetric fraction of total water (-)
                       mLayerVolFracLiq(iLayer),        & ! intent(out): volumetric fraction of liquid water (-)
-                      mLayerVolFracIce(iLayer)        & ! intent(out): volumetric fraction of ice (-)
-                      )                      ! intent(out): error control
+#ifdef _CUDA
+                      mLayerVolFracIce(iLayer))          ! intent(out): volumetric fraction of ice (-)
+#else
+                      mLayerVolFracIce(iLayer),        & ! intent(out): volumetric fraction of ice (-)
+                      err,cmessage)                      ! intent(out): error control
+#endif
+      if(err/=0)then; 
+      #ifndef _CUDA
+      message=trim(message)//trim(cmessage); 
+      #endif
+      return; end if
 
       if(checkEnthalpy)then ! enthalpy as state variable or in residual
         if(no_icond_enth)then ! no enthalpy in icond file
@@ -297,38 +559,81 @@ integer(i4b)                          :: iGRU,iHRU           ! loop index
                       soil_dens_intr(iSoil),           & ! intent(in):  intrinsic soil density (kg m-3)
                       vGn_alpha(iSoil),vGn_n(iSoil),theta_sat(iSoil),theta_res(iSoil),vGn_m, & ! intent(in): van Genutchen soil parameters
                       iSoil,                           & ! intent(in):  index of the control volume within the domain
-                      temperature(:,iSoil),psiLiq_int(:,iSoil),deriv2(:,iSoil),  & ! intent(in):  lookup table data structure
-                      realMissing,                     & ! intent(in):  lower value of integral (not computed)
+#ifndef _CUDA
+                      lookupData%gru(iGRU)%hru(iHRU),  & ! intent(in):  lookup table data structure
+#else
+                      temperature(:,iSoil),psiLiq_int(:,iSoil),deriv2(:,iSoil),&
+#endif
+                            realMissing,                     & ! intent(in):  lower value of integral (not computed)
                       mLayerTemp(iLayer),              & ! intent(in):  layer temperature (K)
                       mLayerMatricHead(iLayer-nSnow),  & ! intent(in):  matric head (m)
-                      mLayerEnthTemp(iLayer))            ! intent(out): temperature component of enthalpy soil layer (J m-3)
+#ifndef _CUDA
+                      mLayerEnthTemp(iLayer),          & ! intent(out): temperature component of enthalpy soil layer (J m-3)
+                      err,cmessage)                      ! intent(out): error control
+#else
+                      mLayerEnthTemp(iLayer))           ! intent(out): temperature component of enthalpy soil layer (J m-3)
+#endif
+          if(err/=0)then; 
+          #ifndef _CUDA
+          message=trim(message)//trim(cmessage); 
+          #endif
+          return; end if
           mLayerEnthalpy(iLayer) = mLayerEnthTemp(iLayer) - iden_water * LH_fus * mLayerVolFracIce(iLayer)
         else
           mLayerEnthTemp(iLayer) = mLayerEnthalpy(iLayer) + iden_water * LH_fus * mLayerVolFracIce(iLayer)
         end if
       endif
-
+#ifndef _CUDA
+     case default; err=10; message=trim(message)//'unknown case for model layer'; return
+#else
+case default; err=10; status=err_checkicond_unknown_layer
+      #endif
     end select
 
    end do  ! (looping through layers)
+#ifndef _CUDA    
+   ! end association to variables in the data structures
+   end associate
+#endif
 
-
-     ! if snow layers exist, compute snow depth and SWE
-   if(nSnow > 0)then
-    scalarSWE_(iGRU) = sum( (mLayerVolFracLiq(1:nSnow)*iden_water + &
-                                                                         mLayerVolFracIce(1:nSnow)*iden_ice)  * &
-                                                                         mLayerDepth(1:nSnow) )
+   ! if snow layers exist, compute snow depth and SWE
+   if(nSnow>0)then
+#ifndef _CUDA
+associate(scalarSWE => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%scalarSWE)%dat(1), &
+      mLayerVolFracLiq => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%mLayerVolFracLiq)%dat, &
+      mLayerVolFracIce => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%mLayerVolFracIce)%dat, &
+      mLayerDepth => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%mLayerDepth)%dat)      
+#endif
+    scalarSWE = sum( (mLayerVolFracLiq(1:nSnow)*iden_water + &
+                      mLayerVolFracIce(1:nSnow)*iden_ice)  * &
+                      mLayerDepth(1:nSnow) )
+#ifndef _CUDA
+end associate
+#endif
    end if  ! if snow layers exist
 
-    ! check that the layering is consistent
+   ! check that the layering is consistent
+#ifndef _CUDA
+associate(mLayerDepth => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%mLayerDepth)%dat, &
+      iLayerHeight => progData%gru(iGRU)%hru(iHRU)%var(iLookPROG%iLayerHeight)%dat)
+#endif
    do iLayer=1,nLayers
     h1 = sum(mLayerDepth(1:iLayer)) ! sum of the depths up to the current layer
     h2 = iLayerHeight(iLayer) - iLayerHeight(0)  ! difference between snow-atm interface and bottom of layer
-    if(abs(h1 - h2) > 1.e-6_rkind)then
-     print*, 'mis-match between layer depth and layer height; layer = ', iLayer, '; sum depths = ',h1,'; height = ',h2
-    !  return
+    if(abs(h1 - h2) > verySmall)then
+#ifdef _CUDA
+      status=err_checkicond_heightMismatch
+#else
+     write(message,'(a,1x,i0,a,f5.3,a,f5.3)') trim(message)//'mis-match between layer depth and layer height; layer = ', iLayer, '; sum depths = ',h1,'; height = ',h2
+#endif
+     err=20; return
     end if
    end do
+#ifndef _CUDA
+end associate
+  end do ! iHRU
+ end do ! iGRU
+#endif
 
 end subroutine
 

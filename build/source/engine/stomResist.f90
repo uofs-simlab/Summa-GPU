@@ -21,7 +21,7 @@
 module stomResist_module
 
 ! data types
-USE nrtype
+use nr_type
 USE globalData,only:realMissing     ! missing real number
 
 ! physical constants
@@ -1284,20 +1284,20 @@ contains
    case(BallBerry)
    call stomata(&
                 ! input
-                vegTypeIndex_,                       & ! intent(in): vegetation type index
+                vegTypeIndex_(iGRU),                       & ! intent(in): vegetation type index
                 mpe,                                & ! intent(in): prevents overflow error if division by zero
                 PAR,                                & ! intent(in): average absorbed par (w m-2)
-                scalarFoliageNitrogenFactor_,        & ! intent(in): foliage nitrogen concentration (1=saturated)
-                iLoc, jLoc,                         & ! intent(in): spatial location indices
-                scalarVegetationTemp_,               & ! intent(in): vegetation temperature (K)
-                scalarSatVP_VegTemp_,                & ! intent(in): saturation vapor pressure at vegetation temperature (Pa)
-                scalarVP_CanopyAir_,                 & ! intent(in): canopy air vapor pressure (Pa)
-                airtemp_,                            & ! intent(in): air temperature at some height above the surface (K)
-                airpres_,                            & ! intent(in): air pressure at some height above the surface (Pa)
-                scalarO2air_,                        & ! intent(in): atmospheric o2 concentration (Pa)
-                scalarCO2air_,                       & ! intent(in): atmospheric co2 concentration (Pa)
-                scalarGrowingSeasonIndex_,           & ! intent(in): growing season index (0=off, 1=on)
-                scalarTranspireLim_,                 & ! intent(in): weighted average of the soil moiture factor controlling stomatal resistance (-)
+                scalarFoliageNitrogenFactor_(iGRU),        & ! intent(in): foliage nitrogen concentration (1=saturated)
+                ! iLoc, jLoc,                         & ! intent(in): spatial location indices
+                scalarVegetationTemp_(iGRU),               & ! intent(in): vegetation temperature (K)
+                scalarSatVP_VegTemp_(iGRU),                & ! intent(in): saturation vapor pressure at vegetation temperature (Pa)
+                scalarVP_CanopyAir_(iGRU),                 & ! intent(in): canopy air vapor pressure (Pa)
+                airtemp_(iGRU),                            & ! intent(in): air temperature at some height above the surface (K)
+                airpres_(iGRU),                            & ! intent(in): air pressure at some height above the surface (Pa)
+                scalarO2air_(iGRU),                        & ! intent(in): atmospheric o2 concentration (Pa)
+                scalarCO2air_(iGRU),                       & ! intent(in): atmospheric co2 concentration (Pa)
+                scalarGrowingSeasonIndex_(iGRU),           & ! intent(in): growing season index (0=off, 1=on)
+                scalarTranspireLim_(iGRU),                 & ! intent(in): weighted average of the soil moiture factor controlling stomatal resistance (-)
                 flux_data(scalarLeafResistance_,iGRU),               & ! intent(in): leaf boundary layer resistance (s m-1)
                 ! output
                 scalarStomResist,                   & ! intent(out): stomatal resistance (s m-1)
@@ -1309,16 +1309,16 @@ contains
    call canres(&
                 ! input
                 PAR,                                & ! intent(in): average absorbed par (w m-2)
-                scalarVegetationTemp_,               & ! intent(in): vegetation temperature (K)
-                scalarTranspireLim_,                 & ! intent(in): weighted average of the soil moiture factor controlling stomatal resistance (-)
-                scalarVP_CanopyAir_,                 & ! intent(in): canopy air vapor pressure (Pa)
-                airpres_,                            & ! intent(in): air pressure at some height above the surface (Pa)
+                scalarVegetationTemp_(iGRU),               & ! intent(in): vegetation temperature (K)
+                scalarTranspireLim_(iGRU),                 & ! intent(in): weighted average of the soil moiture factor controlling stomatal resistance (-)
+                scalarVP_CanopyAir_(iGRU),                 & ! intent(in): canopy air vapor pressure (Pa)
+                airpres_(iGRU),                            & ! intent(in): air pressure at some height above the surface (Pa)
                 ! output
                 scalarStomResist,                   & ! intent(out): stomatal resistance (s m-1)
                 scalarPhotosynthesis,               & ! intent(out): photosynthesis (umolco2 m-2 s-1)
                 ! location indices (input)
-                iLoc, jLoc,&
-                rsmin_noahmp_,hs_noahmp_,topt_noahmp_,rsmax_noahmp_,rgl_noahmp_                          ) ! intent(in): spatial location indices
+                ! iLoc, jLoc,&
+                rsmin_noahmp_(iGRU),hs_noahmp_(iGRU),topt_noahmp_(iGRU),rsmax_noahmp_(iGRU),rgl_noahmp_(iGRU)                          ) ! intent(in): spatial location indices
 
    ! check identified an option
    case default; err=20; 

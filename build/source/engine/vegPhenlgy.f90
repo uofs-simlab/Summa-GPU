@@ -21,7 +21,7 @@
 module vegPhenlgy_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! global variables
 USE globalData,only:&
@@ -183,7 +183,7 @@ contains
                  fracJulDay,                  & ! intent(in): fractional julian days since the start of year
                  scalarLAI,                   & ! intent(inout): one-sided leaf area index (m2 m-2)
                  scalarSAI,                   & ! intent(inout): one-sided stem area index (m2 m-2)
-                 scalarRootZoneTemp,          & ! intent(in): root zone temperature (K)
+                !  scalarRootZoneTemp,          & ! intent(in): root zone temperature (K)
                  ! output
                  notUsed_heightCanopyTop,     & ! intent(out): height of the top of the canopy layer (m)
                  scalarExposedLAI,            & ! intent(out): exposed leaf area index after burial by snow (m2 m-2)
@@ -356,7 +356,7 @@ contains
                  fracJulDay,                  & ! intent(in): fractional julian days since the start of year
                  scalarLAI,                   & ! intent(inout): one-sided leaf area index (m2 m-2)
                  scalarSAI,                   & ! intent(inout): one-sided stem area index (m2 m-2)
-                 scalarRootZoneTemp,          & ! intent(in): root zone temperature (K)
+                !  scalarRootZoneTemp,          & ! intent(in): root zone temperature (K)
                  ! output
                  notUsed_heightCanopyTop,     & ! intent(out): height of the top of the canopy layer (m)
                  scalarExposedLAI,            & ! intent(out): exposed leaf area index after burial by snow (m2 m-2)

@@ -21,7 +21,7 @@
 module vegLiqFlux_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! data types
 USE data_types,only:var_d                ! x%var(:)       (rkind)
@@ -35,6 +35,7 @@ USE var_lookup,only:iLookPARAM,iLookDIAG ! named variables for structure element
 USE globalData,only:model_decisions      ! model decision structure
 USE var_lookup,only:iLookDECISIONS       ! named variables for elements of the decision structure
 USE globalData,only:integerMissing  ! missing integer
+use var_lookup,only:iLookINDEX
 
 ! decisions on canopy interception parameterization
 USE mDecisions_module,only:         &
@@ -63,6 +64,7 @@ subroutine vegLiqFlux(&
                     ! output
                     out_vegLiqFlux)                 ! intent(out): output rates, derivatives, and error control
   use device_data_types
+  use var_lookup,only:iLookFLUX, iLookDERIV
   implicit none
   ! input
   integer(i4b) :: nGRU
@@ -70,11 +72,11 @@ subroutine vegLiqFlux(&
   real(rkind),device :: scalarCanopyLiqTrial(:)
   type(decisions_device) :: decisions
   ! input-output: data structures
-  type(mpar_data_device),intent(in)    :: mpar_data                      ! model parameters
-  type(diag_data_device),intent(inout) :: diag_data                      ! model diagnostic variables for the local basin
-  type(flux_data_device),intent(inout) :: flux_data
-  type(deriv_data_device),intent(inout) :: deriv_data
-  type(indx_data_device),intent(in) :: indx_data
+  type(var_dlength_device),intent(in)    :: mpar_data                      ! model parameters
+  type(var_dlength_device),intent(inout) :: diag_data                      ! model diagnostic variables for the local basin
+  type(var_dlength_index_device),intent(inout) :: flux_data
+  type(var_dlength_device),intent(inout) :: deriv_data
+  type(var_ilength_device),intent(in) :: indx_data
   ! output
   type(out_type_vegLiqFlux)       :: out_vegLiqFlux                 ! output rates, derivatives, and error control
   type(dim3) :: blocks,threads
@@ -84,15 +86,16 @@ subroutine vegLiqFlux(&
   ! ------------------------------------------------------------------------------------------------------------------------------------------------------
   ! make association of local variables with information in the data structures
   associate(&
-    scalarRainfall       => flux_data%ixScalarRainfall,       & ! intent(in): rainfall (kg m-2 s-1)
+    ixVegHyd => indx_data%var(iLookINDEX%ixVegHyd)%dat(1,:), &
+    scalarRainfall       => flux_data%var(iLookFLUX%ScalarRainfall)%ixStart,       & ! intent(in): rainfall (kg m-2 s-1)
     ixCanopyInterception       => decisions%cIntercept, & ! intent(in): index defining choice of parameterization for canopy interception
-    scalarCanopyLiqMax         => diag_data%scalarCanopyLiqMax,   & ! intent(in): maximum storage before canopy drainage begins (kg m-2 s-1)
-    scalarThroughfallScaleRain => mpar_data%throughfallScaleRain_,& ! intent(in): fraction of rain that hits the ground without touching the canopy (-)
-    scalarCanopyDrainageCoeff  => mpar_data%canopyDrainageCoeff_,  & ! intent(in): canopy drainage coefficient (s-1)
-    scalarThroughfallRain        => flux_data%ixScalarThroughfallRain,        & ! intent(out): rain that reaches the ground without ever touching the canopy (kg m-2 s-1)
-    scalarCanopyLiqDrainage      => flux_data%ixScalarCanopyLiqDrainage,      & ! intent(out): drainage of liquid water from the vegetation canopy (kg m-2 s-1)
-    scalarThroughfallRainDeriv   => deriv_data%scalarThroughfallRainDeriv,   & ! intent(out): derivative in throughfall w.r.t. canopy liquid water (s-1)
-    scalarCanopyLiqDrainageDeriv => deriv_data%scalarCanopyLiqDrainageDeriv, & ! intent(out): derivative in canopy drainage w.r.t. canopy liquid water (s-1)
+    scalarCanopyLiqMax         => diag_data%var(iLookDIAG%scalarCanopyLiqMax)%dat(1,:),   & ! intent(in): maximum storage before canopy drainage begins (kg m-2 s-1)
+    scalarThroughfallScaleRain => mpar_data%var(iLookPARAM%throughfallScaleRain)%dat(1,:),& ! intent(in): fraction of rain that hits the ground without touching the canopy (-)
+    scalarCanopyDrainageCoeff  => mpar_data%var(iLookPARAM%canopyDrainageCoeff)%dat(1,:),  & ! intent(in): canopy drainage coefficient (s-1)
+    scalarThroughfallRain        => flux_data%var(iLookFLUX%ScalarThroughfallRain)%ixStart,        & ! intent(out): rain that reaches the ground without ever touching the canopy (kg m-2 s-1)
+    scalarCanopyLiqDrainage      => flux_data%var(iLookFLUX%ScalarCanopyLiqDrainage)%ixStart,      & ! intent(out): drainage of liquid water from the vegetation canopy (kg m-2 s-1)
+    scalarThroughfallRainDeriv   => deriv_data%var(iLookDERIV%scalarThroughfallRainDeriv)%dat(1,:),   & ! intent(out): derivative in throughfall w.r.t. canopy liquid water (s-1)
+    scalarCanopyLiqDrainageDeriv => deriv_data%var(iLookDERIV%scalarCanopyLiqDrainageDeriv)%dat(1,:), & ! intent(out): derivative in canopy drainage w.r.t. canopy liquid water (s-1)
     err                          => out_vegLiqFlux % err,                          & ! intent(out): error code
     message                      => out_vegLiqFlux % cmessage                      & ! intent(out): error message
     )
@@ -100,8 +103,8 @@ subroutine vegLiqFlux(&
     ! initialize error control
     err=0; message="vegLiqFlux/"
 
-    call vegLiqFlux_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,indx_data%ixVegHyd,computeVegFlux,ixCanopyInterception,&
-  scalarCanopyLiqTrial,flux_data%data,scalarRainfall,&
+    call vegLiqFlux_kernel<<<blocks,threads>>>(nGRU,ixVegHyd,computeVegFlux,ixCanopyInterception,&
+  scalarCanopyLiqTrial,flux_data%dat,scalarRainfall,&
   scalarCanopyLiqMax,scalarThroughfallScaleRain,scalarCanopyDrainageCoeff,&
   scalarThroughfallRain,scalarCanopyLiqDrainage,scalarThroughfallRainDeriv,scalarCanopyLiqDrainageDeriv)
 
@@ -109,24 +112,24 @@ subroutine vegLiqFlux(&
 
 end subroutine vegLiqFlux
 
-attributes(global) subroutine vegLiqFlux_kernel(nGRU,numFluxData,ixVegHyd,computeVegFlux,ixCanopyInterception,&
+attributes(global) subroutine vegLiqFlux_kernel(nGRU,ixVegHyd,computeVegFlux,ixCanopyInterception,&
   scalarCanopyLiqTrial,flux_data,scalarRainfall,&
   scalarCanopyLiqMax,scalarThroughfallScaleRain,scalarCanopyDrainageCoeff,&
   scalarThroughfallRain,scalarCanopyLiqDrainage,scalarThroughfallRainDeriv,scalarCanopyLiqDrainageDeriv)
-  integer(i4b),value :: nGRU,numFluxData
-  integer(i4b) :: ixVegHyd(nGRU)
-      logical(lgt),intent(in) :: computeVegFlux(nGRU) ! intent(in): flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
-    real(rkind),intent(in) :: scalarCanopyLiqTrial(nGRU)  ! intent(in): trial mass of liquid water on the vegetation canopy at the current iteration (kg m-2)
-    real(rkind),intent(in) :: flux_data(numFluxData,nGRU)
+  integer(i4b),value :: nGRU
+  integer(i4b) :: ixVegHyd(:)
+      logical(lgt),intent(in) :: computeVegFlux(:) ! intent(in): flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
+    real(rkind),intent(in) :: scalarCanopyLiqTrial(:)  ! intent(in): trial mass of liquid water on the vegetation canopy at the current iteration (kg m-2)
+    real(rkind),intent(in) :: flux_data(:,:)
     integer(i4b),intent(in),value :: scalarRainfall        ! intent(in): rainfall (kg m-2 s-1)
     integer(i4b),intent(in) :: ixCanopyInterception        ! intent(in): index defining choice of parameterization for canopy interception
-    real(rkind),intent(in) :: scalarCanopyLiqMax(nGRU)           ! intent(in): maximum storage before canopy drainage begins (kg m-2 s-1)
-    real(rkind),intent(in) :: scalarThroughfallScaleRain(nGRU)   ! intent(in): fraction of rain that hits the ground without touching the canopy (-)
-    real(rkind),intent(in) :: scalarCanopyDrainageCoeff(nGRU)    ! intent(in): canopy drainage coefficient (s-1)
+    real(rkind),intent(in) :: scalarCanopyLiqMax(:)           ! intent(in): maximum storage before canopy drainage begins (kg m-2 s-1)
+    real(rkind),intent(in) :: scalarThroughfallScaleRain(:)   ! intent(in): fraction of rain that hits the ground without touching the canopy (-)
+    real(rkind),intent(in) :: scalarCanopyDrainageCoeff(:)    ! intent(in): canopy drainage coefficient (s-1)
     integer(i4b),intent(in),value :: scalarThroughfallRain         ! intent(out): rain that reaches the ground without ever touching the canopy (kg m-2 s-1)
     integer(i4b),intent(in),value :: scalarCanopyLiqDrainage       ! intent(out): drainage of liquid water from the vegetation canopy (kg m-2 s-1)
-    real(rkind),intent(inout) :: scalarThroughfallRainDeriv(nGRU)    ! intent(out): derivative in throughfall w.r.t. canopy liquid water (s-1)
-    real(rkind),intent(inout) :: scalarCanopyLiqDrainageDeriv(nGRU)  ! intent(out): derivative in canopy drainage w.r.t. canopy liquid water (s-1)
+    real(rkind),intent(inout) :: scalarThroughfallRainDeriv(:)    ! intent(out): derivative in throughfall w.r.t. canopy liquid water (s-1)
+    real(rkind),intent(inout) :: scalarCanopyLiqDrainageDeriv(:)  ! intent(out): derivative in canopy drainage w.r.t. canopy liquid water (s-1)
 
     integer(i4b) :: iGRU
   iGRU = (blockidx%x-1) * blockdim%x + threadidx%x

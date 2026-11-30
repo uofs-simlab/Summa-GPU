@@ -21,7 +21,7 @@
 module run_oneGRU_module
 
 ! numerical recipes data types
-USE nrtype
+use nr_type
 
 ! access integers to define "yes" and "no"
 USE globalData,only:yes,no             ! .true. and .false.
@@ -107,18 +107,18 @@ contains
  integer(i4b)        , intent(inout),device :: ixComputeVegFlux(:)  ! flag to indicate if we are computing fluxes over vegetation (false=no, true=yes)
  ! data structures (input)
  integer(i4b)        , intent(in)    :: timeVec(:)           ! integer vector      -- model time data
- type(type_data_device)       , intent(in)    :: typeHRU              ! x%hru(:)%var(:)     -- local classification of soil veg etc. for each HRU
+ type(var_i_device)       , intent(in)    :: typeHRU              ! x%hru(:)%var(:)     -- local classification of soil veg etc. for each HRU
  type(hru_int8)      , intent(in)    :: idHRU                ! x%hru(:)%var(:)     -- local classification of hru and gru IDs
- type(attr_data_device)    , intent(in)    :: attrHRU              ! x%hru(:)%var(:)     -- local attributes for each HRU
+ type(var_d_device)    , intent(in)    :: attrHRU              ! x%hru(:)%var(:)     -- local attributes for each HRU
  type(zLookup_device) , intent(in)    :: lookupHRU            ! x%hru(:)%z(:)%var(:)%lookup(:) -- lookup values for each HRU
  ! data structures (input-output)
- type(mpar_data_device) , intent(inout) :: mparHRU              ! x%hru(:)%var(:)%dat -- local (HRU) model parameters
- type(indx_data_device)    , intent(inout) :: indxHRU              ! x%hru(:)%var(:)%dat -- model indices
- type(forc_data_device)    , intent(inout) :: forcHRU              ! x%hru(:)%var(:)     -- model forcing data
- type(prog_data_device) , intent(inout) :: progHRU              ! x%hru(:)%var(:)%dat -- model prognostic (state) variables
- type(diag_data_device) , intent(inout) :: diagHRU              ! x%hru(:)%var(:)%dat -- model diagnostic variables
- type(flux_data_device) , intent(inout) :: fluxHRU              ! x%hru(:)%var(:)%dat -- model fluxes
- type(bvar_data_device)   , intent(inout) :: bvarData             ! x%var(:)%dat        -- basin-average variables
+ type(var_dlength_device) , intent(inout) :: mparHRU              ! x%hru(:)%var(:)%dat -- local (HRU) model parameters
+ type(var_ilength_device)    , intent(inout) :: indxHRU              ! x%hru(:)%var(:)%dat -- model indices
+ type(var_d_device)    , intent(inout) :: forcHRU              ! x%hru(:)%var(:)     -- model forcing data
+ type(var_dlength_device) , intent(inout) :: progHRU              ! x%hru(:)%var(:)%dat -- model prognostic (state) variables
+ type(var_dlength_device) , intent(inout) :: diagHRU              ! x%hru(:)%var(:)%dat -- model diagnostic variables
+ type(var_dlength_index_device) , intent(inout) :: fluxHRU              ! x%hru(:)%var(:)%dat -- model fluxes
+ type(var_dlength_device)   , intent(inout) :: bvarData             ! x%var(:)%dat        -- basin-average variables
  ! error control
  integer(i4b)        , intent(out)   :: err                  ! error code
  character(*)        , intent(out)   :: message              ! error message
@@ -144,12 +144,21 @@ type(veg_param_tables) :: veg_tables
 
  ! ----- basin initialization --------------------------------------------------------------------------------------------
 
+  associate(&
+    basin__ColumnOutflow => bvarData%var(iLookBVAR%basin__ColumnOutflow)%dat(1,:), &
+basin__SurfaceRunoff => bvarData%var(iLookBVAR%basin__SurfaceRunoff)%dat(1,:), &
+basin__SoilDrainage => bvarData%var(iLookBVAR%basin__SoilDrainage)%dat(1,:), &
+basin__AquiferRecharge => bvarData%var(iLookBVAR%basin__AquiferRecharge)%dat(1,:), &
+basin__AquiferTranspire => bvarData%var(iLookBVAR%basin__AquiferTranspire)%dat(1,:), &
+basin__AquiferBaseflow => bvarData%var(iLookBVAR%basin__AquiferBaseflow)%dat(1,:), &
+basin__TotalRunoff => bvarData%var(iLookBVAR%basin__TotalRunoff)%dat(1,:))
 
-  call initialize_run_oneGRU<<<blocks,threads>>>(nGRU,bvarData%basin__SurfaceRunoff,bvarData%basin__SoilDrainage,&
-bvarData%basin__ColumnOutflow,bvarData%basin__TotalRunoff,&
-bvarData%basin__AquiferRecharge,bvarData%basin__AquiferBaseflow,bvarData%basin__AquiferTranspire,&
-fluxHRU%data,fluxHRU%ixMLayerColumnInflow_start,fluxHRU%ixMLayerColumnInflow_end,&
+  call initialize_run_oneGRU<<<blocks,threads>>>(nGRU,basin__SurfaceRunoff,basin__SoilDrainage,&
+basin__ColumnOutflow,basin__TotalRunoff,&
+basin__AquiferRecharge,basin__AquiferBaseflow,basin__AquiferTranspire,&
+fluxHRU%dat,fluxHRU%var(iLookFLUX%mLayerColumnOutflow)%ixStart,fluxHRU%var(iLookFLUX%mLayerColumnOutflow)%ixEnd,&
 computeVegFluxFlag,ixComputeVegFlux)
+end associate
 
  ! ********** RUN FOR ONE HRU ********************************************************************************************
  ! loop through HRUs
@@ -187,22 +196,34 @@ computeVegFluxFlag,ixComputeVegFlux)
   if(err/=0)then; err=20; message=trim(message)//trim(cmessage); return; endif
   ! update layer numbers that could be changed in run_oneHRU -- needed for model output
   do iGRU=1,nGRU
-    gruInfo(iGRU)%hruInfo(iHRU)%nSnow = indxHRU%nSnow(iGRU)
-    gruInfo(iGRU)%hruInfo(iHRU)%nSoil = indxHRU%nSoil
+    gruInfo(iGRU)%hruInfo(iHRU)%nSnow = indxHRU%var(iLookINDEX%nSnow)%dat(1,iGRU)
+    gruInfo(iGRU)%hruInfo(iHRU)%nSoil = indxHRU%var(iLookINDEX%nSoil)%dat(1,iGRU)
   end do
 
+  associate(&
+    basin__totalArea => bvarData%var(iLookBVAR%basin__totalArea)%dat(1,:), &
+    basin__ColumnOutflow => bvarData%var(iLookBVAR%basin__ColumnOutflow)%dat(1,:), &
+basin__SurfaceRunoff => bvarData%var(iLookBVAR%basin__SurfaceRunoff)%dat(1,:), &
+basin__SoilDrainage => bvarData%var(iLookBVAR%basin__SoilDrainage)%dat(1,:), &
+basin__AquiferRecharge => bvarData%var(iLookBVAR%basin__AquiferRecharge)%dat(1,:), &
+basin__AquiferTranspire => bvarData%var(iLookBVAR%basin__AquiferTranspire)%dat(1,:), &
+basin__AquiferBaseflow => bvarData%var(iLookBVAR%basin__AquiferBaseflow)%dat(1,:), &
+basin__TotalRunoff => bvarData%var(iLookBVAR%basin__TotalRunoff)%dat(1,:), &
+averageInstantRunoff => bvarData%var(iLookBVAR%averageInstantRunoff)%dat(1,:),&
+averageRoutedRunoff => bvarData%var(iLookBVAR%averageRoutedRunoff)%dat(1,:))
   call finalize_run_oneGRU<<<blocks,threads>>>(nGRU,decisions%spatial_gw,decisions%groundwatr,decisions%subRouting,&
-  attrHRU%HRUarea,bvarData%basin__totalArea,&
-  bvarData%basin__ColumnOutflow,fluxHRU%data,fluxHRU%ixMLayerColumnOutflow_start,fluxHRU%ixMLayerColumnOutflow_end,&
-bvarData%basin__SurfaceRunoff,fluxHRU%ixScalarSurfaceRunoff,&
-bvarData%basin__SoilDrainage,fluxHRU%ixScalarSoilDrainage,&
-bvarData%basin__AquiferRecharge,fluxHRU%ixScalarAquiferRecharge,&
-bvarData%basin__AquiferTranspire,fluxHRU%ixScalarAquiferTranspire,&
-bvarData%basin__AquiferBaseflow,fluxHRU%ixScalarAquiferBaseflow,&
-bvarData%basin__TotalRunoff,&
-bvarData%routingFractionFuture,bvarData%routingRunoffFuture,&
-bvarData%averageInstantRunoff,bvarData%averageRoutedRunoff,&
+  attrHRU%var(iLookATTR%HRUarea)%dat,basin__totalArea,&
+  basin__ColumnOutflow,fluxHRU%dat,fluxHRU%var(iLookFLUX%mLayerColumnOutflow)%ixStart,fluxHRU%var(iLookFLUX%mLayerColumnOutflow)%ixEnd,&
+basin__SurfaceRunoff,fluxHRU%var(iLookFLUX%ScalarSurfaceRunoff)%ixStart,&
+basin__SoilDrainage,fluxHRU%var(iLookFLUX%ScalarSoilDrainage)%ixStart,&
+basin__AquiferRecharge,fluxHRU%var(iLookFLUX%ScalarAquiferRecharge)%ixStart,&
+basin__AquiferTranspire,fluxHRU%var(iLookFLUX%ScalarAquiferTranspire)%ixStart,&
+basin__AquiferBaseflow,fluxHRU%var(iLookFLUX%ScalarAquiferBaseflow)%ixStart,&
+basin__TotalRunoff,&
+bvarData%var(iLookBVAR%routingFractionFuture)%dat,bvarData%var(iLookBVAR%routingRunoffFuture)%dat,&
+averageInstantRunoff,averageRoutedRunoff,&
 computeVegFluxFlag,ixComputeVegFlux)
+end associate
 
 
 

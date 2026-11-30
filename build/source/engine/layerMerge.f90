@@ -21,7 +21,7 @@
 module layerMerge_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! access missing values
 USE globalData,only:integerMissing  ! missing integer
@@ -85,7 +85,8 @@ contains
  ! --------------------------------------------------------------------------------------------------------
  ! --------------------------------------------------------------------------------------------------------
  use device_data_types
-  USE enthalpyTemp_module,only:enthalpy2T_snwWat,T2enthalpy_snwWat,h_lookup,t_lookup ! convert temperature to liq+ice enthalpy for a snow layer
+  USE convertEnthalpyTemp_module,only:enthalpy2T_snwWat,T2enthalpy_snwWat,h_lookup,t_lookup ! convert temperature to liq+ice enthalpy for a snow layer
+  use var_lookup,only:iLookFLUX,iLookPROG,iLookDIAG
 
  implicit none
  ! --------------------------------------------------------------------------------------------------------
@@ -93,11 +94,11 @@ contains
  integer(i4b) :: nGRU
  logical(lgt),intent(in)         :: tooMuchMelt         ! flag to denote that ice is insufficient to support melt
  type(decisions_device),intent(in)  :: model_decisions  ! model decisions
- type(mpar_data_device),intent(in)    :: mpar_data           ! model parameters
- type(indx_data_device),intent(inout) :: indx_data           ! type of each layer
- type(prog_data_device),intent(inout) :: prog_data           ! model prognostic variables for a local HRU
- type(diag_data_device),intent(inout) :: diag_data           ! model diagnostic variables for a local HRU
- type(flux_data_device),intent(inout) :: flux_data           ! model flux variables
+ type(var_dlength_device),intent(in)    :: mpar_data           ! model parameters
+ type(var_ilength_device),intent(inout) :: indx_data           ! type of each layer
+ type(var_dlength_device),intent(inout) :: prog_data           ! model prognostic variables for a local HRU
+ type(var_dlength_device),intent(inout) :: diag_data           ! model diagnostic variables for a local HRU
+ type(var_dlength_index_device),intent(inout) :: flux_data           ! model flux variables
  ! output
  logical(lgt),intent(out),device        :: mergedLayers(:)        ! flag to denote that layers were merged
  integer(i4b),intent(out)        :: err                 ! error code
@@ -127,18 +128,21 @@ contains
 
  ! model decisions
  ix_snowLayers    => model_decisions%snowLayers, & ! decision for snow combination
-
+ nLayers => indx_data%var(iLookINDEX%nLayers)%dat(1,:), &
+nSnow => indx_data%var(iLookINDEX%nSnow)%dat(1,:), &
+nSoil => indx_data%var(iLookINDEX%nSoil)%dat(1,:), &
+snowfrz_scale => mpar_data%var(iLookPARAM%snowfrz_scale)%dat(1,:), &
  ! model parameters (control the depth of snow layers)
- zmin             => mpar_data%zmin_,                & ! minimum layer depth (m)
- zminLayer1       => mpar_data%zminLayer1_,          & ! minimum layer depth for the 1st (top) layer (m)
- zminLayer2       => mpar_data%zminLayer2_,          & ! minimum layer depth for the 2nd layer (m)
- zminLayer3       => mpar_data%zminLayer3_,          & ! minimum layer depth for the 3rd layer (m)
- zminLayer4       => mpar_data%zminLayer4_,          & ! minimum layer depth for the 4th layer (m)
- zminLayer5       => mpar_data%zminLayer5_,          & ! minimum layer depth for the 5th (bottom) layer (m)
+ zmin             => mpar_data%var(iLookPARAM%zmin)%dat(1,:),                & ! minimum layer depth (m)
+ zminLayer1       => mpar_data%var(iLookPARAM%zminLayer1)%dat(1,:),          & ! minimum layer depth for the 1st (top) layer (m)
+ zminLayer2       => mpar_data%var(iLookPARAM%zminLayer2)%dat(1,:),          & ! minimum layer depth for the 2nd layer (m)
+ zminLayer3       => mpar_data%var(iLookPARAM%zminLayer3)%dat(1,:),          & ! minimum layer depth for the 3rd layer (m)
+ zminLayer4       => mpar_data%var(iLookPARAM%zminLayer4)%dat(1,:),          & ! minimum layer depth for the 4th layer (m)
+ zminLayer5       => mpar_data%var(iLookPARAM%zminLayer5)%dat(1,:),          & ! minimum layer depth for the 5th (bottom) layer (m)
 
  ! diagnostic scalar variables
- scalarSnowDepth  => prog_data%scalarSnowDepth,      & ! total snow depth (m)
- scalarSWE        => prog_data%scalarSWE             & ! SWE (kg m-2)
+ scalarSnowDepth  => prog_data%var(iLookPROG%scalarSnowDepth)%dat(1,:),      & ! total snow depth (m)
+ scalarSWE        => prog_data%var(iLookPROG%scalarSWE)%dat(1,:)             & ! SWE (kg m-2)
 
  ) ! end associate statement
  ! --------------------------------------------------------------------------------------------------------
@@ -148,25 +152,25 @@ contains
 
 
 
-    call layerMerge_kernel<<<blocks,threads>>>(nGRU,ix_snowLayers,indx_data%nSnow,indx_data%nLayers,indx_data%nSoil, &
- prog_data%mLayerTemp,prog_data%mLayerVolFracIce,prog_data%mLayerVolFracLiq, &
-prog_data%mLayerVolFracWat,prog_data%mLayerEnthalpy,prog_data%mLayerDepth, prog_data%mLayerHeight, prog_data%iLayerHeight, &
-diag_data%mLayerVolHtCapBulk, diag_data%mLayerCm, diag_data%mLayerThermalC, diag_data%iLayerThermalC, &
-diag_data%mLayerEnthTemp, diag_data%mLayerFracLiqSnow, diag_data%mLayerThetaResid, diag_data%mLayerPoreSpace, &
-diag_data%mLayerMeltFreeze, diag_data%mLayerVolFracAir, diag_data%balanceLayerNrg, diag_data%balanceLayerMass,&
-flux_data%data, &
-flux_data%ixiLayerConductiveFlux_start,flux_data%ixiLayerConductiveFlux_end, &
-flux_data%ixiLayerAdvectiveFlux_start,flux_data%ixiLayerAdvectiveFlux_end, &
-flux_data%ixiLayerNrgFlux_start,flux_data%ixiLayerNrgFlux_end, flux_data%ixmLayerNrgFlux_start,flux_data%ixmLayerNrgFlux_end, &
-flux_data%ixiLayerLiqFluxSnow_start,flux_data%ixiLayerLiqFluxSnow_end,flux_data%ixmLayerLiqFluxSnow_start,flux_data%ixmLayerLiqFluxSnow_end, &
-    indx_data%layerType,indx_data%ixHydType, &
-    indx_data%ixSnowSoilNrg, indx_data%ixSnowOnlyNrg, &
-    indx_data%ixSnowSoilHyd, indx_data%ixSnowOnlyHyd, &
-    indx_data%ixNrgLayer, indx_data%ixHydLayer,&
+    call layerMerge_kernel<<<blocks,threads>>>(nGRU,ix_snowLayers,nSnow,nLayers,nSoil, &
+ prog_data%var(iLookPROG%mLayerTemp)%dat,prog_data%var(iLookPROG%mLayerVolFracIce)%dat,prog_data%var(iLookPROG%mLayerVolFracLiq)%dat, &
+prog_data%var(iLookPROG%mLayerVolFracWat)%dat,prog_data%var(iLookPROG%mLayerEnthalpy)%dat,prog_data%var(iLookPROG%mLayerDepth)%dat, prog_data%var(iLookPROG%mLayerHeight)%dat, prog_data%var(iLookPROG%iLayerHeight)%dat, &
+diag_data%var(iLookDIAG%mLayerVolHtCapBulk)%dat, diag_data%var(iLookDIAG%mLayerCm)%dat, diag_data%var(iLookDIAG%mLayerThermalC)%dat, diag_data%var(iLookDIAG%iLayerThermalC)%dat, &
+diag_data%var(iLookDIAG%mLayerEnthTemp)%dat, diag_data%var(iLookDIAG%mLayerFracLiqSnow)%dat, diag_data%var(iLookDIAG%mLayerThetaResid)%dat, diag_data%var(iLookDIAG%mLayerPoreSpace)%dat, &
+diag_data%var(iLookDIAG%mLayerMeltFreeze)%dat, diag_data%var(iLookDIAG%mLayerVolFracAir)%dat, diag_data%var(iLookDIAG%balanceLayerNrg)%dat, diag_data%var(iLookDIAG%balanceLayerMass)%dat,&
+flux_data%dat, &
+flux_data%var(iLookFLUX%iLayerConductiveFlux)%ixStart,flux_data%var(iLookFLUX%iLayerConductiveFlux)%ixEnd, &
+flux_data%var(iLookFLUX%iLayerAdvectiveFlux)%ixStart,flux_data%var(iLookFLUX%iLayerAdvectiveFlux)%ixEnd, &
+flux_data%var(iLookFLUX%iLayerNrgFlux)%ixStart,flux_data%var(iLookFLUX%iLayerNrgFlux)%ixEnd, flux_data%var(iLookFLUX%mLayerNrgFlux)%ixStart,flux_data%var(iLookFLUX%mLayerNrgFlux)%ixEnd, &
+flux_data%var(iLookFLUX%iLayerLiqFluxSnow)%ixStart,flux_data%var(iLookFLUX%iLayerLiqFluxSnow)%ixEnd,flux_data%var(iLookFLUX%mLayerLiqFluxSnow)%ixStart,flux_data%var(iLookFLUX%mLayerLiqFluxSnow)%ixEnd, &
+    indx_data%var(iLookINDEX%layerType)%dat,indx_data%var(iLookINDEX%ixHydType)%dat, &
+    indx_data%var(iLookINDEX%ixSnowSoilNrg)%dat, indx_data%var(iLookINDEX%ixSnowOnlyNrg)%dat, &
+    indx_data%var(iLookINDEX%ixSnowSoilHyd)%dat, indx_data%var(iLookINDEX%ixSnowOnlyHyd)%dat, &
+    indx_data%var(iLookINDEX%ixNrgLayer)%dat, indx_data%var(iLookINDEX%ixHydLayer)%dat,&
     tooMuchMelt, zMin,&
     zMinLayer1,zMinLayer2,zminLayer3,zminLayer4,zminLayer5, &
-    mergedLayers,mpar_data%snowfrz_scale_,h_lookup_d,t_lookup_d, &
-    prog_data%scalarSnowDepth, prog_data%scalarSWE)
+    mergedLayers,snowfrz_scale,h_lookup_d,t_lookup_d, &
+    scalarSnowDepth, scalarSWE)
 
  ! end association to variables in the data structure
  end associate
@@ -194,7 +198,7 @@ iLayerLiqFluxSnow_start,iLayerLiqFluxSnow_end,mLayerLiqFluxSnow_start,mLayerLiqF
     scalarSnowDepth, scalarSWE)
         integer(i4b),intent(in) :: ix_snowLayers
     integer(i4b),intent(inout) :: nSnow(:),nLayers(:)
-    integer(i4b),intent(in),value :: nSoil
+    integer(i4b),intent(in) :: nSoil(:)
     real(rkind),intent(inout) :: mLayerTemp(:,:)
     real(rkind),intent(inout) :: mLayerVolFracIce(:,:)
     real(rkind),intent(inout) :: mLayerVolFracLiq(:,:)
@@ -228,7 +232,7 @@ iLayerLiqFluxSnow_start,iLayerLiqFluxSnow_end,mLayerLiqFluxSnow_start,mLayerLiqF
   iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
 
   if (iGRU .gt. nGRU) return
-  call layerMerge_device(ix_snowLayers,nSnow(iGRU),nLayers(iGRU),nSoil, &
+  call layerMerge_device(ix_snowLayers,nSnow(iGRU),nLayers(iGRU),nSoil(iGRU), &
  mLayerTemp(:,iGRU),mLayerVolFracIce(:,iGRU),mLayerVolFracLiq(:,iGRU), &
 mLayerVolFracWat(:,iGRU),mLayerEnthalpy(:,iGRU),mLayerDepth(:,iGRU), mLayerHeight(:,iGRU), iLayerHeight(:,iGRU), &
 mLayerVolHtCapBulk(:,iGRU), mLayerCm(:,iGRU), mLayerThermalC(:,iGRU), iLayerThermalC(:,iGRU), &
@@ -472,7 +476,7 @@ iLayerLiqFluxSnow,mLayerLiqFluxSnow,&
     ixNrgLayer, ixHydLayer,snowfrz_scale, &
     H_lookup_d, T_lookup_d)
      USE snow_utils_module,only:fracliquid                            ! compute fraction of liquid water
- USE enthalpyTemp_module,only:enthalpy2T_snwWat,T2enthalpy_snwWat ! convert temperature to liq+ice enthalpy for a snow layer
+ USE convertEnthalpyTemp_module,only:enthalpy2T_snwWat,T2enthalpy_snwWat ! convert temperature to liq+ice enthalpy for a snow layer
 
     integer(i4b),intent(in) :: iSnow,nSoil
     integer(i4b),intent(inout) :: nLayers,nSnow

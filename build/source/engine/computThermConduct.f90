@@ -2,7 +2,7 @@
 module computThermConduct_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! derived types to define the data structures
 USE data_types,only:&
@@ -65,7 +65,7 @@ contains
 ! public subroutine computThermConduct: recompute diagnostic energy variables (thermal conductivity)
 !   NOTE: does every layer regardless if layer or layer+1 is in state subset, could fix for speedup
 ! **********************************************************************************************************
-attributes(global) subroutine computThermConduct_kernel(nGRU,maxSnowLayers,nLayers,nSnow,nSoil,layerType,&
+attributes(global) subroutine computThermConduct_kernel(nGRU,maxSnowLayers,nLayers,nSnow,nSoil_,layerType,&
   ixRichards,ixThCondSnow,ixThCondSoil,&
   mLayerTemp,mLayerMatricHead,mLayerVolFracIce,mLayerVolFracLiq,&
   mLayerdTheta_dTk,mLayerFracLiqSnow,&
@@ -78,21 +78,21 @@ attributes(global) subroutine computThermConduct_kernel(nGRU,maxSnowLayers,nLaye
 dThermalC_dNrg)
   implicit none
   integer(i4b),value,intent(in) :: nGRU,maxSnowLayers
-  integer(i4b),intent(in) :: nLayers(nGRU)
-  integer(i4b),intent(in) :: nSnow(nGRU)
-  integer(i4b),value,intent(in) :: nSoil
-  integer(i4b),intent(in) :: layerType(nSoil+maxSnowLayers+1,nGRU)
+  integer(i4b),intent(in) :: nLayers(:)
+  integer(i4b),intent(in) :: nSnow(:)
+  integer(i4b),intent(in) :: nSoil_(:)
+  integer(i4b),intent(in) :: layerType(:,:)
   integer(i4b),intent(in) :: ixRichards,ixThCondSnow, ixThCondSoil
-  real(rkind),intent(in)  :: mLayerTemp(nSoil+maxSnowLayers+1,nGRU),mLayerMatricHead(nSoil,nGRU),mLayerVolFracIce(nSoil+maxSnowLayers+1,nGRU),mLayerVolFracLiq(nSoil+maxSnowLayers+1,nGRU)
-  real(rkind),intent(in) :: mLayerdTheta_dTk(nSoil+maxSnowLayers,nGRU),mLayerFracLiqSnow(maxSnowLayers+1,nGRU)
-  real(rkind),intent(in) :: fixedThermalCond_snow(nGRU)
-  real(rkind),intent(in) :: iden_soil(nSoil,nGRU),thCond_soil(nSoil,nGRU),theta_sat(nSoil,nGRU),frac_sand(nSoil,nGRU),frac_silt(nSoil,nGRU),frac_clay(nSoil,nGRU)
-  real(rkind),intent(in) :: vGn_n(nSoil,nGRU), vGn_alpha(nSoil,nGRU), theta_res(nSoil,nGRU)
-  real(rkind),intent(in) :: snowfrz_scale(nGRU)
-  real(rkind),intent(in) :: mLayerHeight(0:nSoil+maxSnowLayers+1,nGRU), iLayerHeight(0:nSoil+maxSnowLayers+1,nGRU)
-  real(rkind),intent(inout) :: vGn_m(nSoil,nGRU),mLayerThermalC(nSoil+maxSnowLayers+1,nGRU),iLayerThermalC(0:nSoil+maxSnowLayers+1,nGRU),mLayerVolFracAir(nSoil+maxSnowLayers+1,nGRU)
-  real(rkind),intent(inout) :: dThermalC_dWatAbove(0:nSoil+maxSnowLayers,nGRU),dThermalC_dWatBelow(0:nSoil+maxSnowLayers,nGRU),dThermalC_dTempAbove(0:nSoil+maxSnowLayers,nGRU),dThermalC_dTempBelow(0:nSoil+maxSnowLayers,nGRU)
-  real(rkind), intent(inout) :: dThermalC_dWat(nSoil+maxSnowLayers,nGRU),dThermalC_dNrg(nSoil+maxSnowLayers,nGRU)
+  real(rkind),intent(in)  :: mLayerTemp(:,:),mLayerMatricHead(:,:),mLayerVolFracIce(:,:),mLayerVolFracLiq(:,:)
+  real(rkind),intent(in) :: mLayerdTheta_dTk(:,:),mLayerFracLiqSnow(:,:)
+  real(rkind),intent(in) :: fixedThermalCond_snow(:)
+  real(rkind),intent(in) :: iden_soil(:,:),thCond_soil(:,:),theta_sat(:,:),frac_sand(:,:),frac_silt(:,:),frac_clay(:,:)
+  real(rkind),intent(in) :: vGn_n(:,:), vGn_alpha(:,:), theta_res(:,:)
+  real(rkind),intent(in) :: snowfrz_scale(:)
+  real(rkind),intent(in) :: mLayerHeight(0:,:), iLayerHeight(0:,:)
+  real(rkind),intent(inout) :: vGn_m(:,:),mLayerThermalC(:,:),iLayerThermalC(0:,:),mLayerVolFracAir(:,:)
+  real(rkind),intent(inout) :: dThermalC_dWatAbove(0:,:),dThermalC_dWatBelow(0:,:),dThermalC_dTempAbove(0:,:),dThermalC_dTempBelow(0:,:)
+  real(rkind), intent(inout) :: dThermalC_dWat(:,:),dThermalC_dNrg(:,:)
   integer(i4b) :: err
 
 
@@ -109,7 +109,7 @@ dThermalC_dNrg)
       iden_soil(:,iGRU),thCond_soil(:,iGRU),theta_sat(:,iGRU),frac_sand(:,iGRU),frac_silt(:,iGRU),frac_clay(:,iGRU),&
       vGn_n(:,iGRU),vGn_alpha(:,iGRU),theta_res(:,iGRU),&
       snowfrz_scale,&
-      nSnow,nSoil,layerType(:,iGRU),&
+      nSnow,nSoil_(iGRU),layerType(:,iGRU),&
       mLayerHeight(:,iGRU),iLayerHeight(:,iGRU), &
       vGn_m(:,iGRU),mLayerThermalC(:,iGRU),iLayerThermalC(:,iGRU),mLayerVolFracAir(:,iGRU),&
       dThermalC_dWatAbove(:,iGRU),dThermalC_dWatBelow(:,iGRU),dThermalC_dTempAbove(:,iGRU),dThermalC_dTempBelow(:,iGRU), dThermalC_dWat(:,iGRU), &

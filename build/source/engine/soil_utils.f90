@@ -21,11 +21,13 @@
 module soil_utils_module
 
 ! data types
-USE nrtype
+use nr_type
 
+! constants
+USE globalData,only: verySmall  ! a small number
 USE multiconst,only: gravity, & ! acceleration of gravity       (m s-2)
-                     Tfreeze, & ! temperature at freezing    (K)
-                     LH_fus,  & ! latent heat of fusion      (J kg-1, or m2 s-2)
+                     Tfreeze, & ! temperature at freezing       (K)
+                     LH_fus,  & ! latent heat of fusion         (J kg-1, or m2 s-2)
                      R_wv       ! gas constant for water vapor  (J kg-1 K-1; [J = Pa m3])
 
 ! privacy
@@ -441,17 +443,14 @@ end function dPsi_dTheta2
 ! ******************************************************************************************************************************
 ! public function dHydCond_dPsi: compute the derivative in hydraulic conductivity w.r.t. matric head (s-1)
 ! ******************************************************************************************************************************
-attributes(host,device) function dHydCond_dPsi(psi,k_sat,alpha,n,m,lTangent)
-  ! computes the derivative in hydraulic conductivity w.r.t matric head,
-  !  given psi and soil hydraulic parameters k_sat, alpha, n, and m
+attributes(host,device) function dHydCond_dPsi(psi,k_sat,alpha,n,m)
   implicit none
   ! dummies
-  real(rkind),intent(in)     :: psi        ! soil water suction (m)
-  real(rkind),intent(in)     :: k_sat      ! saturated hydraulic conductivity (m s-1)
-  real(rkind),intent(in)     :: alpha      ! scaling parameter (m-1)
-  real(rkind),intent(in)     :: n          ! vGn "n" parameter (-)
-  real(rkind),intent(in)     :: m          ! vGn "m" parameter (-)
-  logical(lgt),intent(in) :: lTangent   ! method used to compute derivative (.true. = analytical)
+  real(rkind),intent(in)     :: psi            ! soil water suction (m)
+  real(rkind),intent(in)     :: k_sat          ! saturated hydraulic conductivity (m s-1)
+  real(rkind),intent(in)     :: alpha          ! scaling parameter (m-1)
+  real(rkind),intent(in)     :: n              ! vGn "n" parameter (-)
+  real(rkind),intent(in)     :: m              ! vGn "m" parameter (-)
   real(rkind)                :: dHydCond_dPsi  ! derivative in hydraulic conductivity w.r.t. matric head (s-1)
   ! locals for analytical derivatives
   real(rkind)                :: f_x1          ! f(x) for part of the numerator
@@ -462,14 +461,12 @@ attributes(host,device) function dHydCond_dPsi(psi,k_sat,alpha,n,m,lTangent)
   real(rkind)                :: d_x2          ! df(x)/dpsi for part of the numerator
   real(rkind)                :: d_nm          ! df(x)/dpsi for the numerator
   real(rkind)                :: d_dm          ! df(x)/dpsi for the denominator
-  ! locals for numerical derivatives
-  real(rkind)                :: hydCond0   ! hydraulic condictivity value for base case
-  real(rkind)                :: hydCond1   ! hydraulic condictivity value for perturbed case
-  ! derivative is zero if saturated
-  if(psi<0._rkind)then
-  ! ***** compute analytical derivatives
-  if(lTangent)then
-    ! compute the derivative for the numerator
+  real(rkind)                :: t,s,orig_val,orig_d,ds_dpsi
+  
+  if (psi >= 0._rkind) then
+    dHydCond_dPsi = 0._rkind
+  else
+    ! compute the derivative for the numerator (original Van Genuchten form)
     f_x1 = (psi*alpha)**(n - 1._rkind)
     f_x2 = (1._rkind + (psi*alpha)**n)**(-m)
     d_x1 = alpha * (n - 1._rkind)*(psi*alpha)**(n - 2._rkind)
@@ -479,18 +476,21 @@ attributes(host,device) function dHydCond_dPsi(psi,k_sat,alpha,n,m,lTangent)
     ! compute the derivative for the denominator
     f_dm = (1._rkind + (psi*alpha)**n)**(m/2._rkind)
     d_dm = alpha * n*(psi*alpha)**(n - 1._rkind) * (m/2._rkind)*(1._rkind + (psi*alpha)**n)**(m/2._rkind - 1._rkind)
-    ! and combine
-    dHydCond_dPsi = k_sat*(d_nm*f_dm - d_dm*f_nm) / (f_dm**2_i4b)
-  else
-    ! ***** compute numerical derivatives
-    hydcond0  = hydCond_psi(psi,   k_sat,alpha,n,m)
-    hydcond1  = hydCond_psi(psi+dx,k_sat,alpha,n,m)
-    dHydCond_dPsi = (hydcond1 - hydcond0)/dx
-  end if
-  else
-  dHydCond_dPsi = 0._rkind
+    ! and combine to get the original derivative
+    orig_val = k_sat * (f_nm / f_dm)
+    orig_d   = k_sat*(d_nm*f_dm - d_dm*f_nm) / (f_dm**2_i4b)
+    if(psi < -verySmall) then
+      dHydCond_dPsi = orig_d
+    else ! compute original formula and blend to k_sat using a cubic smoothstep
+      t = (psi + verySmall) / verySmall
+      t = max(0._rkind, min(1._rkind, t))
+      s = 3._rkind*t*t - 2._rkind*t*t*t
+      ds_dpsi = (6._rkind*t*(1._rkind - t)) / verySmall
+      dHydCond_dPsi = orig_d*(1._rkind - s) + (k_sat - orig_val)*ds_dpsi
+    end if
   end if
 end function dHydCond_dPsi
+
 
 
 ! ******************************************************************************************************************************

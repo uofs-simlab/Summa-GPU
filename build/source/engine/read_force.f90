@@ -21,7 +21,7 @@
 module read_force_module
 
 ! data types
-USE nrtype                                    ! variable types, etc.
+use nr_type                                    ! variable types, etc.
 
 ! derived data types
 USE data_types,only:gru_hru_double            ! x%gru(:)%hru(:)%var(:)     (rkind)
@@ -88,7 +88,7 @@ contains
  integer(i4b),intent(inout)        :: ncid             ! netcdf file identifier
  ! define output variables
  integer(i4b),intent(out)          :: time_data(:)     ! vector of time data for a given time step
- type(forc_data_device)              :: forcStruct       ! x%gru(:)%hru(:)%var(:)     -- model forcing data
+ type(var_d_device)              :: forcStruct       ! x%gru(:)%hru(:)%var(:)     -- model forcing data
  integer(i4b),intent(out)          :: err              ! error code
  character(*),intent(out)          :: message          ! error message
  ! define local variables
@@ -203,7 +203,7 @@ contains
  ! NOTE: It is a bit silly to have time information for each HRU and GRU
 !  do iGRU=1,size(gru_struc)
 !   do iHRU=1,gru_struc(iGRU)%hruCount
-   forcStruct%time_h = (currentJulDay-refJulDay)*secprday
+   forcStruct%var(iLookFORCE%time)%dat = (currentJulDay-refJulDay)*secprday
 !   end do  ! looping through HRUs
 !  end do  ! looping through GRUs
 
@@ -244,7 +244,7 @@ contains
  ! *************************************************************************
  subroutine getFirstTimestep(currentJulDay,iFile,iRead,ncid,err,message)
  USE netcdf                                            ! netcdf capability
- USE nr_utility_module,only:arth                       ! get a sequence of numbers
+ USE nr_utils_module,only:arth                       ! get a sequence of numbers
  implicit none
  ! define input
  real(rkind),intent(in)               :: currentJulDay    ! Julian day of current time step
@@ -346,9 +346,9 @@ contains
  USE time_utils_module,only:extractTime                  ! extract time info from units string
  USE time_utils_module,only:compJulDay                   ! convert calendar date to julian day
  USE globalData,only:tmZoneOffsetFracDay                 ! time zone offset in fractional days
- USE globalData,only:ncTime                              ! time zone information from NetCDF file (timeOffset = longitude/15. - ncTimeOffset)
- USE globalData,only:utcTime                             ! all times in UTC (timeOffset = longitude/15. hours)
- USE globalData,only:localTime                           ! all times local (timeOffset = 0)
+ USE summaFileManager,only:ncTime                              ! time zone information from NetCDF file (timeOffset = longitude/15. - ncTimeOffset)
+ USE summaFileManager,only:utcTime                             ! all times in UTC (timeOffset = longitude/15. hours)
+ USE summaFileManager,only:localTime                           ! all times local (timeOffset = 0)
  USE summafilemanager,only:NC_TIME_ZONE
  ! dummy variables
  integer(i4b),intent(in)           :: iFile              ! index of current forcing file in forcing file list
@@ -428,7 +428,7 @@ contains
  integer(i4b) ,intent(in)          :: iRead            ! index in data file
  integer(i4b) ,intent(in)          :: nHRUlocal        ! number of HRUs in the local simulation
  integer(i4b),intent(out)          :: time_data(:)     ! vector of time data for a given time step
- type(forc_data_device)              :: forcStruct       ! x%gru(:)%hru(:)%var(:)     -- model forcing data
+ type(var_d_device)              :: forcStruct       ! x%gru(:)%hru(:)%var(:)     -- model forcing data
  integer(i4b) ,intent(out)         :: err              ! error code
  character(*) ,intent(out)         :: message          ! error message
  ! local variables
@@ -544,15 +544,14 @@ contains
 
     ! put the data into structures
     select case(iVar)
-    ! case(iLookFORCE%time); forcStruct%time_h = dataVec(iHRU_local:iHRU_local_end)
-    case(iLookFORCE%time); forcStruct%time_h = dataVec(iHRU_local)
-    case(iLookFORCE%pptrate); forcStruct%pptrate = dataVec(iHRU_local:iHRU_local_end)
-    case(iLookFORCE%airtemp); forcStruct%airtemp = dataVec(iHRU_local:iHRU_local_end)
-    case(iLookFORCE%spechum); forcStruct%spechum = dataVec(iHRU_local:iHRU_local_end)
-    case(iLookFORCE%windspd); forcStruct%windspd = dataVec(iHRU_local:iHRU_local_end)
-    case(iLookFORCE%SWRadAtm); forcStruct%SWRadAtm = dataVec(iHRU_local:iHRU_local_end)
-    case(iLookFORCE%LWRadAtm); forcStruct%LWRadAtm = dataVec(iHRU_local:iHRU_local_end)
-    case(iLookFORCE%airpres); forcStruct%airpres = dataVec(iHRU_local:iHRU_local_end)
+    case(iLookFORCE%time); forcStruct%var(iLookFORCE%time)%dat = dataVec(iHRU_local:iHRU_local_end)
+    case(iLookFORCE%pptrate); forcStruct%var(iLookFORCE%pptrate)%dat = dataVec(iHRU_local:iHRU_local_end)
+    case(iLookFORCE%airtemp); forcStruct%var(iLookFORCE%airtemp)%dat = dataVec(iHRU_local:iHRU_local_end)
+    case(iLookFORCE%spechum); forcStruct%var(iLookFORCE%spechum)%dat = dataVec(iHRU_local:iHRU_local_end)
+    case(iLookFORCE%windspd); forcStruct%var(iLookFORCE%windspd)%dat = dataVec(iHRU_local:iHRU_local_end)
+    case(iLookFORCE%SWRadAtm); forcStruct%var(iLookFORCE%SWRadAtm)%dat = dataVec(iHRU_local:iHRU_local_end)
+    case(iLookFORCE%LWRadAtm); forcStruct%var(iLookFORCE%LWRadAtm)%dat = dataVec(iHRU_local:iHRU_local_end)
+    case(iLookFORCE%airpres); forcStruct%var(iLookFORCE%airpres)%dat = dataVec(iHRU_local:iHRU_local_end)
     end select
 
   !  end do  ! looping through HRUs within a given GRU

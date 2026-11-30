@@ -21,7 +21,7 @@
 module computFlux_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! provide access to the derived types and classes used to define data structures and class objects
 USE data_types,only:&
@@ -217,7 +217,7 @@ subroutine computFlux(&
   type(decisions_device) :: decisions
   type(mpar_data_device) :: mpar_data_d
   type(indx_data_device) :: indx_data_d
-  type(deriv_data_device) :: deriv_data_d
+  type(var_dlength_device) :: deriv_data_d
   type(prog_data_device) :: prog_data_d
   type(diag_data_device) :: diag_data_d
   type(flux_data_device) :: flux_data_d

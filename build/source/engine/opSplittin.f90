@@ -21,7 +21,7 @@
 module opSplittin_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! access the global print flag
 USE globalData,only:globalPrintFlag
@@ -219,12 +219,12 @@ subroutine opSplittin(&
   USE indexState_module,only:indexSplit                ! get state indices
   USE varSubstep_module,only:varSubstep                ! complete substeps for a given split
   use device_data_types
-  use initialize_device,only:allocate_device_deriv_data,deallocate_device_deriv_data
+  use initialize_device,only:allocate_device_data,deallocate_device_data
   use initialize_device,only:allocate_device_flux_prev
   use initialize_device,only:allocate_device_flux_count
   use initialize_device,only:allocate_device_diag_temp,deallocate_device_diag_data
   use initialize_device,only:allocate_device_prog_temp,deallocate_device_prog_data
-  use initialize_device,only:allocate_device_flux_mask,zero_device_deriv_data
+  use initialize_device,only:allocate_device_flux_mask
   implicit none
   ! ---------------------------------------------------------------------------------------
   ! * dummy variables
@@ -241,15 +241,15 @@ subroutine opSplittin(&
   logical(lgt),intent(in)         :: firstInnerStep                 ! flag to denote if the first time step in maxstep subStep
   logical(lgt),intent(in),device         :: computeVegFlux(:)                 ! flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
   ! input/output: data structures
-  type(type_data_device),intent(in)          :: type_data                      ! type of vegetation and soil
-  type(attr_data_device),intent(in)          :: attr_data                      ! spatial attributes
-  type(forc_data_device),intent(in)          :: forc_data                      ! model forcing data
-  type(mpar_data_device),intent(in)    :: mpar_data                      ! model parameters
-  type(indx_data_device),intent(inout) :: indx_data                      ! indices for a local HRU
-  type(prog_data_device),intent(inout) :: prog_data                      ! prognostic variables for a local HRU
-  type(diag_data_device),intent(inout) :: diag_data                      ! diagnostic variables for a local HRU
-  type(flux_data_device),intent(inout) :: flux_data                      ! model fluxes for a local HRU
-  type(bvar_data_device),intent(in)    :: bvar_data                      ! model variables for the local basin
+  type(var_i_device),intent(in)          :: type_data                      ! type of vegetation and soil
+  type(var_d_device),intent(in)          :: attr_data                      ! spatial attributes
+  type(var_d_device),intent(in)          :: forc_data                      ! model forcing data
+  type(var_dlength_device),intent(in)    :: mpar_data                      ! model parameters
+  type(var_ilength_device),intent(inout) :: indx_data                      ! indices for a local HRU
+  type(var_dlength_device),intent(inout) :: prog_data                      ! prognostic variables for a local HRU
+  type(var_dlength_device),intent(inout) :: diag_data                      ! diagnostic variables for a local HRU
+  type(var_dlength_index_device),intent(inout) :: flux_data                      ! model fluxes for a local HRU
+  type(var_dlength_device),intent(in)    :: bvar_data                      ! model variables for the local basin
   type(zLookup_device),    intent(in)    :: lookup_data                    ! lookup tables
   type(model_options),intent(in)  :: model_decisions(:)             ! model decisions
   type(decisions_device) :: decisions
@@ -275,12 +275,12 @@ subroutine opSplittin(&
   logical(lgt)                    :: firstFluxCall                  ! flag to define the first flux call
   logical(lgt)                    :: reduceCoupledStep              ! flag to define the need to reduce the length of the coupled step
   logical(lgt)                    :: return_flag                    ! flag to indicate the execution of a return statement
-  type(prog_data_device)               :: prog_temp                      ! temporary model prognostic variables
-  type(diag_data_device)               :: diag_temp                      ! temporary model diagnostic variables
-  type(flux_data_device)               :: flux_temp                      ! temporary model fluxes
-  type(flux_data_device)               :: flux_mean                      ! mean model fluxes
-  type(flux_data_device)               :: flux_mntemp                    ! temporary mean model fluxes
-  type(deriv_data_device)               :: deriv_data                     ! derivatives in model fluxes w.r.t. relevant state variables
+  type(var_dlength_device)               :: prog_temp                      ! temporary model prognostic variables
+  type(var_dlength_device)               :: diag_temp                      ! temporary model diagnostic variables
+  type(var_dlength_index_device)               :: flux_temp                      ! temporary model fluxes
+  type(var_dlength_index_device)               :: flux_mean                      ! mean model fluxes
+  type(var_dlength_index_device)               :: flux_mntemp                    ! temporary mean model fluxes
+  type(var_dlength_device)               :: deriv_data                     ! derivatives in model fluxes w.r.t. relevant state variables
   ! ------------------------------------------------------------------------------------------------------
   ! * operator splitting
   ! ------------------------------------------------------------------------------------------------------
@@ -307,11 +307,11 @@ subroutine opSplittin(&
   ! flux masks
   ! logical(lgt)                    :: neededFlux(nFlux)              ! .true. if flux is needed at all
   logical(lgt)                    :: desiredFlux                    ! .true. if flux is desired for a given split
-  type(flux_count_device)               :: fluxCount                      ! number of times each flux is updated (should equal nSubsteps)
-  type(flux_mask_device)               :: fluxMask                       ! mask defining model fluxes
+  type(var_ilength_index_device)               :: fluxCount                      ! number of times each flux is updated (should equal nSubsteps)
+  type(var_flagVec_index_device)               :: fluxMask                       ! mask defining model fluxes
   ! state masks
-  integer(i4b),dimension(nState)  :: stateCheck                     ! number of times each state variable is updated (should equal 1)
-  logical(lgt),dimension(nState)  :: stateMask                      ! mask defining desired state variables
+  ! integer(i4b),dimension(nState)  :: stateCheck                     ! number of times each state variable is updated (should equal 1)
+  logical(lgt),dimension(nState),device  :: stateMask                      ! mask defining desired state variables
   integer(i4b)                    :: nSubset                        ! number of selected state variables for a given split
   ! flags
   logical(lgt)                    :: failure                        ! flag to denote failure of substepping
@@ -335,6 +335,7 @@ subroutine opSplittin(&
   ! -----
 
   type(dim3) :: blocks,threads
+  integer(i4b) :: iGRU
     threads = dim3(128,1,1)
   blocks = dim3(nGRU/128+1,1,1)
 
@@ -353,9 +354,9 @@ subroutine opSplittin(&
   subroutine initialize_opSplittin
    ! *** Initial operations for opSplittin ***
    ! set splitting parameters
-   dtmin_coupled = max(1._rkind, mpar_data%maxstep/NINT(mpar_data%be_steps)/10._rkind)
-   dtmin_split   = max(1._rkind, mpar_data%maxstep/NINT(mpar_data%be_steps)/40._rkind)
-   dtmin_scalar  = max(1._rkind, mpar_data%maxstep/NINT(mpar_data%be_steps)/60._rkind) 
+   dtmin_coupled = max(1._rkind, maxval(mpar_data%var(iLookPARAM%maxstep)%dat)/NINT(maxval(mpar_data%var(iLookPARAM%be_steps)%dat))/10._rkind)
+   dtmin_split   = max(1._rkind, maxval(mpar_data%var(iLookPARAM%maxstep)%dat)/NINT(maxval(mpar_data%var(iLookPARAM%be_steps)%dat))/40._rkind)
+   dtmin_scalar  = max(1._rkind, maxval(mpar_data%var(iLookPARAM%maxstep)%dat)/NINT(maxval(mpar_data%var(iLookPARAM%be_steps)%dat))/60._rkind) 
    call initialize_split_select;   if (return_flag) return ! initialize split selector object (split_select)
    call initialize_split_coupling; if (return_flag) return ! prep for first iteration of update_opSplittin 
   end subroutine initialize_opSplittin
@@ -377,12 +378,12 @@ subroutine opSplittin(&
    ! *** Final operations for opSplittin ***
    call finalize_split_coupling; if (return_flag) return
 
-   call deallocate_device_deriv_data(deriv_data)
-   deallocate(flux_temp%data)
-   deallocate(flux_mntemp%data)
-   deallocate(flux_mean%data)
-   deallocate(fluxCount%data)
-   deallocate(fluxMask%data)
+   call deallocate_device_data(deriv_data)
+   deallocate(flux_temp%dat)
+   deallocate(flux_mntemp%dat)
+   deallocate(flux_mean%dat)
+   deallocate(fluxCount%dat)
+   deallocate(fluxMask%dat)
    call deallocate_device_diag_data(diag_temp)
    call deallocate_device_prog_data(prog_temp)
   end subroutine finalize_opSplittin
@@ -658,7 +659,7 @@ subroutine opSplittin(&
   !  neededFlux(:) = .false.
 
    ! initialize the state check
-   stateCheck(:) = 0
+  !  stateCheck(:) = 0
 
    ! allocate local structures based on the number of snow and soil layers
    call allocate_memory
@@ -668,14 +669,16 @@ subroutine opSplittin(&
   !  do iVar=1,size(flux_meta)  ! loop through fluxes
   !    fluxCount%var(iVar)%dat(:) = 0
   !  end do
-   fluxCount%data = 0
+   fluxCount%dat = 0
 
    ! initialize the model fluxes
    call initialize_coupling_kernel<<<blocks,threads>>>(nGRU,flux2state_orig_d%state1,flux2state_orig_d%state2,&
-   flux_data%data,flux_mean%data,firstInnerStep,computeVegFlux)
+   flux_data%dat,flux_mean%dat,firstInnerStep,computeVegFlux)
 
    ! initialize derivatives
-   call zero_device_deriv_data(deriv_data)
+   do iVar=1,size(deriv_data%var)
+    deriv_data%var(iVar)%dat = 0._rkind
+   end do
   end subroutine initialize_coupling
 
   subroutine get_nCoupling
@@ -717,17 +720,17 @@ subroutine opSplittin(&
    if (err/=0) then; err=20; message=trim(message)//trim(cmessage); return_flag=.true.; return; end if
 
    ! allocate space for the derivative structure
-   call allocate_device_deriv_data(deriv_data,nGRU,nSoil,nLayers,nSnow)
+   call allocate_device_data(deriv_meta,deriv_data,nGRU,nSoil,nLayers,nSnow)
    if (err/=0) then; err=20; message=trim(message)//trim(cmessage); return_flag=.true.; return; end if
   end subroutine allocate_memory
 
   subroutine finalize_coupling
    ! *** final operations for coupling split method ***
    ! check that all state variables were updated
-   if (any(stateCheck==0)) then
-    message=trim(message)//'some state variables were not updated!'
-    err=20; return_flag=.true.; return
-   endif
+  !  if (any(stateCheck==0)) then
+  !   message=trim(message)//'some state variables were not updated!'
+  !   err=20; return_flag=.true.; return
+  !  endif
 
    ! use step halving if unable to complete the fully coupled solution in one substep
    if (ixCoupling/=fullyCoupled .or. nSubsteps>1) dtMultiplier=0.5_rkind
@@ -751,8 +754,13 @@ subroutine opSplittin(&
    ! *** Get nStateTypeSplit and tryDomainSplit values ***
    integer(i4b),intent(in) :: ixCoupling_value
    ! keep track of the number of state splits
-   associate(numberStateSplit => indx_data%numberStateSplit) ! intent(inout): [i4b] number of state splitting solutions
-    if (ixCoupling/=fullyCoupled) numberStateSplit = numberStateSplit + 1
+   associate(numberStateSplit => indx_data%var(iLookINDEX%numberStateSplit)%dat(1,:)) ! intent(inout): [i4b] number of state splitting solutions
+    if (ixCoupling/=fullyCoupled) then
+      !$cuf kernel do(1) <<<*,*>>>
+      do iGRU=1,nGRU
+      numberStateSplit(iGRU) = numberStateSplit(iGRU) + 1
+      end do
+    end if
    end associate
 
    ! define the number of operator splits for the state type
@@ -795,11 +803,21 @@ subroutine opSplittin(&
   subroutine initialize_domainSplit
    ! *** initial operations to set up domainSplit split method ***
    return_flag=.false. ! initialize flag
-   associate(numberDomainSplitNrg => indx_data%numberDomainSplitNrg ,& ! intent(inout): [i4b] number of domain splitting solutions for energy (-)
-             numberDomainSplitMass => indx_data%numberDomainSplitMass )! intent(inout): [i4b] number of domain splitting solutions for mass   (-)
+   associate(numberDomainSplitNrg => indx_data%var(iLookINDEX%numberDomainSplitNrg)%dat(1,:) ,& ! intent(inout): [i4b] number of domain splitting solutions for energy (-)
+             numberDomainSplitMass => indx_data%var(iLookINDEX%numberDomainSplitMass)%dat(1,:) )! intent(inout): [i4b] number of domain splitting solutions for mass   (-)
     ! keep track of the number of domain splits
-    if (iStateTypeSplit==nrgSplit  .and. ixStateThenDomain==subDomain) numberDomainSplitNrg  = numberDomainSplitNrg  + 1
-    if (iStateTypeSplit==massSplit .and. ixStateThenDomain==subDomain) numberDomainSplitMass = numberDomainSplitMass + 1
+    if (iStateTypeSplit==nrgSplit  .and. ixStateThenDomain==subDomain) then
+      !$cuf kernel do(1) <<<*,*>>>
+      do iGRU=1,nGRU
+         numberDomainSplitNrg(iGRU)  = numberDomainSplitNrg(iGRU)  + 1
+      end do
+    end if
+    if (iStateTypeSplit==massSplit .and. ixStateThenDomain==subDomain) then
+      !$cuf kernel do(1) <<<*,*>>>
+      do iGRU=1,nGRU
+         numberDomainSplitMass(iGRU) = numberDomainSplitMass(iGRU) + 1
+      end do
+    end if
    end associate
 
    call get_nDomainSplit(ixStateThenDomain); if (return_flag) return ! get nDomainSplit value -- return if error occurs
@@ -893,8 +911,13 @@ subroutine opSplittin(&
    ! *** Solve variable subset for one time step ***
    return_flag=.false. ! initialize flag
    ! keep track of the number of scalar solutions
-   associate(numberScalarSolutions => indx_data%numberScalarSolutions) ! intent(inout): [i4b] number of scalar solutions
-    if (ixSolution==scalar) numberScalarSolutions = numberScalarSolutions + 1
+   associate(numberScalarSolutions => indx_data%var(iLookINDEX%numberScalarSolutions)%dat(1,:)) ! intent(inout): [i4b] number of scalar solutions
+    if (ixSolution==scalar) then
+      !$cuf kernel do(1) <<<*,*>>>
+      do iGRU=1,nGRU
+      numberScalarSolutions(iGRU) = numberScalarSolutions(iGRU) + 1
+      end do
+    end if
    end associate
 
    ! solve variable subset for one full time step
@@ -993,12 +1016,12 @@ subroutine opSplittin(&
    end if
 
    ! avoid redundant case where vector solution is of length 1
-   if (ixSolution==vector .and. count(stateMask)==1) then
-    call split_select % advance_ixSolution; 
-    split_select % stateSplit=.false.; 
-    cycle_solution=.true. 
-    return 
-   end if
+  !  if (ixSolution==vector .and. count(stateMask)==1) then
+  !   call split_select % advance_ixSolution; 
+  !   split_select % stateSplit=.false.; 
+  !   cycle_solution=.true. 
+  !   return 
+  !  end if
 
    ! check that we do not attempt the scalar solution for the fully coupled case
    if (ixCoupling==fullyCoupled .and. ixSolution==scalar) then
@@ -1013,27 +1036,31 @@ subroutine opSplittin(&
   subroutine save_recover
    ! save/recover copies of prognostic variables
 
+    do iVar=1,size(prog_data%var)
      select case(failure)
-       case(.false.); prog_temp = prog_data
-       case(.true.);  prog_data = prog_temp
+       case(.false.); prog_temp%var(iVar)%dat = prog_data%var(iVar)%dat
+       case(.true.);  prog_data%var(iVar)%dat = prog_temp%var(iVar)%dat
      end select
+    end do
 
 
    ! save/recover copies of diagnostic variables
+    do iVar=1,size(diag_temp%var)
      select case(failure)
-       case(.false.); diag_temp = diag_data
-       case(.true.);  diag_data = diag_temp
+       case(.false.); diag_temp%var(iVar)%dat = diag_data%var(iVar)%dat
+       case(.true.);  diag_data%var(iVar)%dat = diag_temp%var(iVar)%dat
      end select
+    end do
 
    ! save/recover copies of model fluxes and mean fluxes
      select case(failure)
        case(.false.)
-         flux_temp   = flux_data
-         flux_mntemp = flux_mean
+         flux_temp%dat   = flux_data%dat
+         flux_mntemp%dat = flux_mean%dat
          addFirstFlux = .false.
        case(.true.)
-         flux_data   = flux_temp
-         flux_mean   = flux_mntemp
+         flux_data%dat   = flux_temp%dat
+         flux_mean%dat   = flux_mntemp%dat
          if (addFirstFlux) addFirstFlux = .true.
      end select
   end subroutine save_recover
@@ -1051,11 +1078,11 @@ subroutine opSplittin(&
    ! *** check that state variables updated ***
    return_flag=.false. ! set flag
    ! check that state variables updated
-   where(stateMask) stateCheck = stateCheck+1
-   if (any(stateCheck>1)) then
-     message=trim(message)//'state variable updated more than once!'
-     err=20; return_flag=.true.; return
-   end if
+  !  where(stateMask) stateCheck = stateCheck+1
+  !  if (any(stateCheck>1)) then
+  !    message=trim(message)//'state variable updated more than once!'
+  !    err=20; return_flag=.true.; return
+  !  end if
   end subroutine confirm_variable_updates
 
   subroutine success_check
@@ -1092,9 +1119,9 @@ subroutine opSplittin(&
    ! *** update the fluxMask data structure ***
    return_flag=.false. ! initialize flag
  
-   call update_fluxMask_kernel<<<blocks,threads>>>(nGRU,fluxMask%data,indx_data%ixStateType,flux2state_orig_d%state1,flux2state_orig_d%state2,&
-     fluxMask%ixScalarSoilResistance, fluxMask%ixScalarStomResistSunlit, fluxMask%ixScalarStomResistShaded,&
-     fluxMask%ixScalarPhotosynthesisSunlit, fluxMask%ixScalarPhotosynthesisShaded, &
+   call update_fluxMask_kernel<<<blocks,threads>>>(nGRU,fluxMask%dat,indx_data%var(iLookINDEX%ixStateType)%dat,flux2state_orig_d%state1,flux2state_orig_d%state2,&
+     fluxMask%var(iLookFLUX%ScalarSoilResistance)%ixStart, fluxMask%var(iLookFLUX%ScalarStomResistSunlit)%ixStart, fluxMask%var(iLookFLUX%ScalarStomResistShaded)%ixStart,&
+     fluxMask%var(iLookFLUX%ScalarPhotosynthesisSunlit)%ixStart, fluxMask%var(iLookFLUX%ScalarPhotosynthesisShaded)%ixStart, &
      firstFluxCall, addFirstFlux)
 
   end subroutine update_fluxMask
@@ -1296,7 +1323,7 @@ subroutine split_select_compute_stateMask(split_select,indx_data,err,cmessage,me
   use device_data_types
  ! *** Get the mask for the state subset ***
  class(split_select_type),intent(inout) :: split_select              ! class object for operator splitting selector
- type(indx_data_device),intent(in)           :: indx_data                 ! indices for a local HRU
+ type(var_ilength_device),intent(in)           :: indx_data                 ! indices for a local HRU
  integer(i4b),intent(out)               :: err                       ! intent(out): error code
  character(*),intent(out)               :: cmessage                  ! intent(out): error message
  character(*),intent(out)               :: message                   ! error message
@@ -1320,7 +1347,7 @@ end subroutine split_select_compute_stateMask
  use device_data_types
  implicit none
  ! input
- type(indx_data_device),intent(in)           :: indx_data                 ! indices for a local HRU
+ type(var_ilength_device),intent(in)           :: indx_data                 ! indices for a local HRU
  ! input-output
  type(split_select_type),intent(inout)  :: split_select              ! class object for operator splitting selector
  ! output

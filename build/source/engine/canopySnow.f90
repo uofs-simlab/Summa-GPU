@@ -21,7 +21,7 @@
 module canopySnow_module
 
 ! data types
-USE nrtype
+USE nr_type
 USE globalData,only:realMissing               ! missing real number
 
 ! derived types to define the data structures
@@ -44,11 +44,19 @@ USE mDecisions_module,only:           &
                       lightSnow,      & ! maximum interception capacity an inverse function of new snow density
                       meltDripUnload, & ! Hedstrom and Pomeroy (1998), Storck et al 2002 (snowUnloadingCoeff & ratioDrip2Unloading)
                       windUnload        ! Roesch et al 2001, formulate unloading based on wind and temperature
+#ifdef _CUDA
+use summa_errors,only:err_canopy_snow_converge,err_canopy_snow_max_branch,err_canopy_snow_new_snow_density
+#endif
 
 ! privacy
 implicit none
 private
 public::canopySnow
+#ifdef _CUDA
+#define HDATTR attributes(host,device)
+#else
+#define HDATTR
+#endif
 
 contains
 
@@ -56,26 +64,48 @@ contains
  ! ************************************************************************************************
  ! public subroutine canopySnow: compute change in snow stored on the vegetation canopy
  ! ************************************************************************************************
- attributes(device) subroutine canopySnow(&
+ HDATTR subroutine canopySnow(&
                        ! input: model control
                        dt,                          & ! intent(in): time step (seconds)
                        exposedVAI,                  & ! intent(in): exposed vegetation area index (m2 m-2)
                        computeVegFlux,              & ! intent(in): flag to denote if computing energy flux over vegetation
                        ! input/output: data structures
-                      !  model_decisions,             & ! intent(in):    model decisions
+#ifdef _CUDA
                        ixSnowInterception,ixSnowUnload, &
-                      !  forc_data,                   & ! intent(in):    model forcing data
+#else
+                       model_decisions,             & ! intent(in):    model decisions
+#endif
+#ifndef _CUDA                      
+                       forc_data,                   & ! intent(in):    model forcing data
+#else
                        scalarAirtemp, &
-                      !  mpar_data,                   & ! intent(in):    model parameters
+#endif
+#ifndef _CUDA
+                       mpar_data,                   & ! intent(in):    model parameters
+#else
                        refInterceptCapSnow,ratioDrip2Unloading,snowUnloadingCoeff,minTempUnloading,minWindUnloading,rateTempUnloading,rateWindUnloading, &
-                      !  diag_data,                   & ! intent(in):    model diagnostic variables for a local HRU
+#endif
+#ifndef _CUDA
+                       diag_data,                   & ! intent(in):    model diagnostic variables for a local HRU
+#else
                        scalarNewSnowDensity, &
-                      !  prog_data,                   & ! intent(inout): model prognostic variables for a local HRU
+#endif
+#ifndef _CUDA
+                       prog_data,                   & ! intent(inout): model prognostic variables for a local HRU
+#else
                        scalarCanopyIce,scalarCanairTemp, &
-                      !  flux_data,                   & ! intent(inout): model flux variables
+#endif
+#ifndef _CUDA
+                       flux_data,                   & ! intent(inout): model flux variables
+#else
                        scalarSnowfall,scalarCanopyLiqDrainage,scalarWindspdCanopyTop,scalarThroughfallSnow,scalarCanopySnowUnloading, &
+#endif
                        ! output: error control
-                       err)                   ! intent(out): error control
+#ifndef _CUDA
+                       err,message)
+#else
+                       err,status)                   ! intent(out): error control
+#endif
  ! ------------------------------------------------------------------------------------------------
   implicit none
  ! ------------------------------------------------------------------------------------------------
@@ -83,22 +113,45 @@ contains
  real(rkind),intent(in)          :: dt                         ! time step (seconds)
  real(rkind),intent(in),value          :: exposedVAI                 ! exposed vegetation area index -- leaf + stem -- after burial by snow (m2 m-2)
  logical(lgt),intent(in),value         :: computeVegFlux             ! flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
+
  ! input/output: data structures
-!  type(model_options),intent(in)  :: model_decisions(:)         ! model decisions
+#ifndef _CUDA
+ type(model_options),intent(in)  :: model_decisions(:)         ! model decisions
+#else
  integer(i4b),intent(in) :: ixSnowInterception,ixSnowUnload
-!  type(var_d),intent(in)          :: forc_data                  ! model forcing data
+#endif
+#ifndef _CUDA
+ type(var_d),intent(in)          :: forc_data                  ! model forcing data
+#else
  real(rkind),intent(in),value :: scalarAirtemp
-!  type(var_dlength),intent(in)    :: mpar_data                  ! model parameters
+#endif
+#ifndef _CUDA
+ type(var_dlength),intent(in)    :: mpar_data                  ! model parameters
+#else
  real(rkind),intent(in),value :: refInterceptCapSnow,ratioDrip2Unloading,snowUnloadingCoeff,minTempUnloading,minWindUnloading,rateTempUnloading,rateWindUnloading
-!  type(var_dlength),intent(in)    :: diag_data                  ! model diagnostic variables for a local HRU
+#endif
+#ifndef _CUDA
+ type(var_dlength),intent(in)    :: diag_data                  ! model diagnostic variables for a local HRU
+#else
  real(rkind),intent(in) :: scalarNewSnowDensity
-!  type(var_dlength),intent(inout) :: prog_data                  ! model prognostic variables for a local HRU
+#endif
+#ifndef _CUDA
+ type(var_dlength),intent(inout) :: prog_data                  ! model prognostic variables for a local HRU
+#else
  real(rkind),intent(inout) :: scalarCanopyIce, scalarCanairTemp
-!  type(var_dlength),intent(inout) :: flux_data                  ! model flux variables
+#endif
+#ifndef _CUDA
+ type(var_dlength),intent(inout) :: flux_data                  ! model flux variables
+#else
  real(rkind),intent(inout) :: scalarSnowfall,scalarCanopyLiqDrainage,scalarWindspdCanopyTop,scalarThroughfallSnow,scalarCanopySnowUnloading
+#endif
  ! output: error control
  integer(i4b),intent(out)        :: err                        ! error code
-!  character(*),intent(out)        :: message                    ! error message
+#ifndef _CUDA
+ character(*),intent(out)        :: message                    ! error message
+#else
+  integer(i4b),intent(out) :: status
+#endif
  ! local variables
  integer(i4b)                    :: iter                       ! iteration index
  integer(i4b),parameter          :: maxiter=50                 ! maximum number of iterations
@@ -118,36 +171,41 @@ contains
  real(rkind),parameter           :: convTolerMass=0.0001_rkind ! convergence tolerance for mass (kg m-2)
  ! -------------------------------------------------------------------------------------------------------------------------------
  ! initialize error control
- err=0; !message='canopySnow/'
+ err=0; 
+#ifndef _CUDA
+ message='canopySnow/'
+#endif
  ! ------------------------------------------------------------------------------------------------
  ! associate variables in the data structure
-!  associate(&
+#ifndef _CUDA
+ associate(&
  ! model decisions
-!  ixSnowInterception        => model_decisions(iLookDECISIONS%snowIncept)%iDecision,        & ! intent(in):    [i4b] choice of option to determine maximum snow interception capacity
-!  ixSnowUnload              => model_decisions(iLookDECISIONS%snowUnload)%iDecision,        & ! intent(in):    [i4b] choice of option to determing how snow unloads from canopy
+ ixSnowInterception        => model_decisions(iLookDECISIONS%snowIncept)%iDecision,        & ! intent(in):    [i4b] choice of option to determine maximum snow interception capacity
+ ixSnowUnload              => model_decisions(iLookDECISIONS%snowUnload)%iDecision,        & ! intent(in):    [i4b] choice of option to determing how snow unloads from canopy
  ! model forcing data
-!  scalarAirtemp             => forc_data%var(iLookFORCE%airtemp),                           & ! intent(in):    [dp] air temperature (K)
+ scalarAirtemp             => forc_data%var(iLookFORCE%airtemp),                           & ! intent(in):    [dp] air temperature (K)
  ! model parameters
-!  refInterceptCapSnow       => mpar_data%var(iLookPARAM%refInterceptCapSnow)%dat(1),        & ! intent(in):    [dp] reference canopy interception capacity for snow per unit leaf area (kg m-2)
-!  ratioDrip2Unloading       => mpar_data%var(iLookPARAM%ratioDrip2Unloading)%dat(1),        & ! intent(in):    [dp] ratio of canopy drip to snow unloading (-)
-!  snowUnloadingCoeff        => mpar_data%var(iLookPARAM%snowUnloadingCoeff)%dat(1),         & ! intent(in):    [dp] time constant for unloading of snow from the forest canopy (s-1)
-!  minTempUnloading          => mpar_data%var(iLookPARAM%minTempUnloading)%dat(1),           & ! intent(in):    [dp] constant describing the minimum temperature for snow unloading in windySnow parameterization (K)
-!  minWindUnloading          => mpar_data%var(iLookPARAM%minWindUnloading)%dat(1),           & ! intent(in):    [dp] constant describing the minimum temperature for snow unloading in windySnow parameterization (K)
-!  rateTempUnloading         => mpar_data%var(iLookPARAM%rateTempUnloading)%dat(1),          & ! intent(in):    [dp] constant describing how quickly snow will unload due to temperature in windySnow parameterization (K s)
-!  rateWindUnloading         => mpar_data%var(iLookPARAM%rateWindUnloading)%dat(1),          & ! intent(in):    [dp] constant describing how quickly snow will unload due to wind in windySnow parameterization (K s)
+ refInterceptCapSnow       => mpar_data%var(iLookPARAM%refInterceptCapSnow)%dat(1),        & ! intent(in):    [dp] reference canopy interception capacity for snow per unit leaf area (kg m-2)
+ ratioDrip2Unloading       => mpar_data%var(iLookPARAM%ratioDrip2Unloading)%dat(1),        & ! intent(in):    [dp] ratio of canopy drip to snow unloading (-)
+ snowUnloadingCoeff        => mpar_data%var(iLookPARAM%snowUnloadingCoeff)%dat(1),         & ! intent(in):    [dp] time constant for unloading of snow from the forest canopy (s-1)
+ minTempUnloading          => mpar_data%var(iLookPARAM%minTempUnloading)%dat(1),           & ! intent(in):    [dp] constant describing the minimum temperature for snow unloading in windySnow parameterization (K)
+ minWindUnloading          => mpar_data%var(iLookPARAM%minWindUnloading)%dat(1),           & ! intent(in):    [dp] constant describing the minimum temperature for snow unloading in windySnow parameterization (K)
+ rateTempUnloading         => mpar_data%var(iLookPARAM%rateTempUnloading)%dat(1),          & ! intent(in):    [dp] constant describing how quickly snow will unload due to temperature in windySnow parameterization (K s)
+ rateWindUnloading         => mpar_data%var(iLookPARAM%rateWindUnloading)%dat(1),          & ! intent(in):    [dp] constant describing how quickly snow will unload due to wind in windySnow parameterization (K s)
  ! model diagnostic variables
-!  scalarNewSnowDensity      => diag_data%var(iLookDIAG%scalarNewSnowDensity)%dat(1),        & ! intent(in):    [dp] density of new snow (kg m-3)
+ scalarNewSnowDensity      => diag_data%var(iLookDIAG%scalarNewSnowDensity)%dat(1),        & ! intent(in):    [dp] density of new snow (kg m-3)
  ! model prognostic variables (input/output)
-!  scalarCanopyIce           => prog_data%var(iLookPROG%scalarCanopyIce)%dat(1),             & ! intent(inout): [dp] mass of ice on the vegetation canopy (kg m-2)
+ scalarCanopyIce           => prog_data%var(iLookPROG%scalarCanopyIce)%dat(1),             & ! intent(inout): [dp] mass of ice on the vegetation canopy (kg m-2)
  ! model fluxes (input)
-!  scalarCanairTemp          => prog_data%var(iLookPROG%scalarCanairTemp)%dat(1),            & ! intent(in):    [dp] temperature of the canopy air space (k)
-!  scalarSnowfall            => flux_data%var(iLookFLUX%scalarSnowfall)%dat(1),              & ! intent(in):    [dp] computed snowfall rate (kg m-2 s-1)
-!  scalarCanopyLiqDrainage   => flux_data%var(iLookFLUX%scalarCanopyLiqDrainage)%dat(1),     & ! intent(in):    [dp] liquid drainage from the vegetation canopy (kg m-2 s-1) 
-!  scalarWindspdCanopyTop    => flux_data%var(iLookFLUX%scalarWindspdCanopyTop)%dat(1),      & ! intent(in):    [dp] windspeed at the top of the canopy (m s-1)
-!  ! model variables (output)
-!  scalarThroughfallSnow     => flux_data%var(iLookFLUX%scalarThroughfallSnow)%dat(1),       & ! intent(out):   [dp] snow that reaches the ground without ever touching the canopy (kg m-2 s-1)
-!  scalarCanopySnowUnloading => flux_data%var(iLookFLUX%scalarCanopySnowUnloading)%dat(1)    & ! intent(out):   [dp] unloading of snow from the vegetion canopy (kg m-2 s-1)
-!  )  ! associate variables in the data structures
+ scalarCanairTemp          => prog_data%var(iLookPROG%scalarCanairTemp)%dat(1),            & ! intent(in):    [dp] temperature of the canopy air space (k)
+ scalarSnowfall            => flux_data%var(iLookFLUX%scalarSnowfall)%dat(1),              & ! intent(in):    [dp] computed snowfall rate (kg m-2 s-1)
+ scalarCanopyLiqDrainage   => flux_data%var(iLookFLUX%scalarCanopyLiqDrainage)%dat(1),     & ! intent(in):    [dp] liquid drainage from the vegetation canopy (kg m-2 s-1) 
+ scalarWindspdCanopyTop    => flux_data%var(iLookFLUX%scalarWindspdCanopyTop)%dat(1),      & ! intent(in):    [dp] windspeed at the top of the canopy (m s-1)
+ ! model variables (output)
+ scalarThroughfallSnow     => flux_data%var(iLookFLUX%scalarThroughfallSnow)%dat(1),       & ! intent(out):   [dp] snow that reaches the ground without ever touching the canopy (kg m-2 s-1)
+ scalarCanopySnowUnloading => flux_data%var(iLookFLUX%scalarCanopySnowUnloading)%dat(1)    & ! intent(out):   [dp] unloading of snow from the vegetion canopy (kg m-2 s-1)
+ )  ! associate variables in the data structures
+#endif
  ! -----------------------------------------------------------------------------------------------------------------------------------------------------
 
  ! compute unloading due to melt drip...
@@ -199,7 +257,11 @@ contains
        case(lightSnow)
          ! (check new snow density is valid)
          if(scalarNewSnowDensity < 0._rkind)then; err=20; 
-        !  message=trim(message)//'invalid new snow density'; 
+#ifndef _CUDA
+         message=trim(message)//'invalid new snow density'; 
+#else
+         status = err_canopy_snow_new_snow_density
+#endif
          return; end if
          ! (compute storage capacity of new snow)
          leafScaleFactor       = 0.27_rkind + 46._rkind/scalarNewSnowDensity
@@ -215,7 +277,11 @@ contains
          end if
          leafInterceptCapSnow = refInterceptCapSnow*leafScaleFactor
        case default
-        !  message=trim(message)//'unable to identify option for maximum branch interception capacity'
+#ifndef _CUDA
+         message=trim(message)//'unable to identify option for maximum branch interception capacity'
+#else
+         status = err_canopy_snow_max_branch
+#endif
          err=20; return
      end select
      ! compute maximum interception capacity for the canopy
@@ -233,7 +299,11 @@ contains
    if(abs(resMass) < convTolerMass)exit
    ! ** check for non-convengence
    if(iter==maxiter)then; err=20; 
-  !  message=trim(message)//'failed to converge [mass]'; 
+#ifndef _CUDA
+   message=trim(message)//'failed to converge [mass]'; 
+#else
+   status = err_canopy_snow_converge
+#endif
    return; end if
    ! ** update value
    scalarCanopyIceIter = scalarCanopyIceIter + delS
@@ -246,7 +316,9 @@ contains
  scalarCanopyIce = scalarCanopyIceIter
 
  ! end association to variables in the data structure
-!  end associate
+#ifndef _CUDA
+ end associate
+#endif
 
  end subroutine canopySnow
 

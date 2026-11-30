@@ -19,7 +19,7 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module read_attrb_module
-USE nrtype
+use nr_type
 implicit none
 private
 public::read_dimension
@@ -33,7 +33,7 @@ contains
  USE netcdf
  USE netcdf_util_module,only:nc_file_open                   ! open netcdf file
  USE netcdf_util_module,only:nc_file_close                  ! close netcdf file
- USE nr_utility_module ,only:arth
+ USE nr_utils_module ,only:arth
  ! provide access to global data
  USE globalData,only:gru_struc                              ! gru->hru mapping structure
  USE globalData,only:index_map                              ! hru->gru mapping structure
@@ -216,8 +216,8 @@ end subroutine read_dimension
  ! io vars
  character(*)                         :: attrFile           ! input filename
  integer(i4b),intent(in)              :: nGRU               ! number of grouped response units
- type(attr_data_device),intent(inout)   :: attrStruct         ! local attributes for each HRU
- type(type_data_device),intent(inout)      :: typeStruct         ! local classification of soil veg etc. for each HRU
+ type(var_d_device),intent(inout)   :: attrStruct         ! local attributes for each HRU
+ type(var_i_device),intent(inout)      :: typeStruct         ! local classification of soil veg etc. for each HRU
  type(gru_hru_int8),intent(inout)     :: idStruct           ! local classification of hru and gru IDs
  integer(i4b),intent(out)             :: err                ! error code
  character(*),intent(out)             :: message            ! error message
@@ -303,10 +303,10 @@ end subroutine read_dimension
       err = nf90_get_var(ncID,iVar,categorical_var,start=(/gru_struc(iGRU)%hruInfo(iHRU)%hru_nc/),count=(/1/))
       if(err/=nf90_noerr)then; message=trim(message)//'problem reading: '//trim(varName); return; end if
       select case(varIndx)
-       case(iLookTYPE%vegTypeIndex); typeStruct%vegTypeIndex(iGRU) = categorical_var(1)
-       case(iLookTYPE%soilTypeIndex); typeStruct%soilTypeIndex(iGRU) = categorical_var(1)
-       case(iLookTYPE%slopeTypeIndex); typeStruct%slopeTypeIndex(iGRU) = categorical_var(1)
-       case(iLookTYPE%downHRUindex); typeStruct%downHRUindex(iGRU) = categorical_var(1)
+       case(iLookTYPE%vegTypeIndex); typeStruct%var(iLookTYPE%vegTypeIndex)%dat(iGRU) = categorical_var(1)
+       case(iLookTYPE%soilTypeIndex); typeStruct%var(iLookTYPE%soilTypeIndex)%dat(iGRU) = categorical_var(1)
+       case(iLookTYPE%slopeTypeIndex); typeStruct%var(iLookTYPE%slopeTypeIndex)%dat(iGRU) = categorical_var(1)
+       case(iLookTYPE%downHRUindex); typeStruct%var(iLookTYPE%downHRUindex)%dat(iGRU) = categorical_var(1)
        end select
       ! typeStruct%gru(iGRU)%hru(iHRU)%var(varIndx) = categorical_var(1)
      end do

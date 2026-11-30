@@ -23,7 +23,7 @@ module summaSolve4ida_module
 
 !======= Inclusions ===========
 USE, intrinsic :: iso_c_binding
-USE nrtype
+use nr_type
 USE type4ida
 
 ! access missing values
@@ -190,20 +190,20 @@ subroutine summaSolve4ida(&
   ! input: data structures
   type(model_options),intent(in)  :: model_decisions(:)     ! model decisions
   type(zLookup_device),      intent(in),target  :: lookup_data            ! lookup tables
-  type(type_data_device),        intent(in),target  :: type_data              ! type of vegetation and soil
-  type(attr_data_device),        intent(in),target  :: attr_data              ! spatial attributes
-  type(mpar_data_device),  intent(in),target  :: mpar_data              ! model parameters
-  type(forc_data_device),        intent(in),target  :: forc_data              ! model forcing data
-  type(bvar_data_device),  intent(in),target  :: bvar_data              ! model variables for the local basin
-  type(prog_data_device),  intent(in),target  :: prog_data              ! prognostic variables for a local HRU
-  type(decisions_device),target :: decisions
-  type(veg_parameters),target :: veg_param
+  type(var_i_device),        intent(in),target  :: type_data              ! type of vegetation and soil
+  type(var_d_device),        intent(in),target  :: attr_data              ! spatial attributes
+  type(var_dlength_device),  intent(in),target  :: mpar_data              ! model parameters
+  type(var_d_device),        intent(in),target  :: forc_data              ! model forcing data
+  type(var_dlength_device),  intent(in),target  :: bvar_data              ! model variables for the local basin
+  type(var_dlength_device),  intent(in),target  :: prog_data              ! prognostic variables for a local HRU
+  type(decisions_device),intent(in),target :: decisions
+  type(veg_parameters),intent(in),target :: veg_param
    ! input-output: data structures
-  type(indx_data_device),intent(inout),target :: indx_data              ! indices defining model states and layers
-  type(diag_data_device),intent(inout),target :: diag_data              ! diagnostic variables for a local HRU
-  type(flux_data_device),intent(inout),target :: flux_data              ! model fluxes for a local HRU
-  type(flux_data_device),intent(inout) :: flux_sum               ! sum of fluxes model fluxes for a local HRU over a dt_cur
-  type(deriv_data_device),intent(inout),target :: deriv_data             ! derivatives in model fluxes w.r.t. relevant state variables
+  type(var_ilength_device),intent(inout),target :: indx_data              ! indices defining model states and layers
+  type(var_dlength_device),intent(inout),target :: diag_data              ! diagnostic variables for a local HRU
+  type(var_dlength_index_device),intent(inout),target :: flux_data              ! model fluxes for a local HRU
+  type(var_dlength_index_device),intent(inout) :: flux_sum               ! sum of fluxes model fluxes for a local HRU over a dt_cur
+  type(var_dlength_device),intent(inout),target :: deriv_data             ! derivatives in model fluxes w.r.t. relevant state variables
   real(rkind),intent(inout),device       :: mLayerCmpress_sum(:,:)   ! sum of soil compress
   ! output: state vectors
   integer(i4b),intent(inout),device      :: ixSaturation(:)           ! index of the lowest saturated layer
@@ -239,7 +239,7 @@ subroutine summaSolve4ida(&
   real(qp)                          :: tret(1)                                ! time in data window
   real(qp)                          :: tretPrev                               ! previous time in data window
   logical(lgt)                      :: tinystep                               ! if step goes below small size
-  type(flux_data_device)                 :: flux_prev                              ! previous model fluxes for a local HRU
+  type(var_dlength_index_device)                 :: flux_prev                              ! previous model fluxes for a local HRU
   character(LEN=256)                :: cmessage                               ! error message of downwind routine
   real(rkind)                       :: dt_mult                                ! multiplier for time step average values
   real(rkind),allocatable,device           :: mLayerMatricHeadPrimePrev(:,:)           ! previous derivative value for total water matric potential (m s-1)
@@ -276,19 +276,19 @@ subroutine summaSolve4ida(&
   ! link to the necessary variables
   associate(&
     ! number of state variables of a specific type
-    nSnowSoilNrg            => nLayers& ! intent(in): [i4b]    number of energy state variables in the snow+soil domain
+    nSnowSoilNrg            => nLayers, & ! intent(in): [i4b]    number of energy state variables in the snow+soil domain
     ! nSnowSoilHyd            => indx_data%var(iLookINDEX%nSnowSoilHyd )%dat(1) ,& ! intent(in): [i4b]    number of hydrology variables in the snow+soil domain
     ! model indices
-    ! ixCasNrg                => indx_data%var(iLookINDEX%ixCasNrg)%dat(1)      ,& ! intent(in): [i4b]    index of canopy air space energy state variable
-    ! ixVegNrg                => indx_data%var(iLookINDEX%ixVegNrg)%dat(1)      ,& ! intent(in): [i4b]    index of canopy energy state variable
-    ! ixVegHyd                => indx_data%var(iLookINDEX%ixVegHyd)%dat(1)      ,& ! intent(in): [i4b]    index of canopy hydrology state variable (mass)
-    ! ixAqWat                 => indx_data%var(iLookINDEX%ixAqWat)%dat(1)       ,& ! intent(in): [i4b]    index of water storage in the aquifer
-    ! ixSnowSoilNrg           => indx_data%var(iLookINDEX%ixSnowSoilNrg)%dat    ,& ! intent(in): [i4b(:)] indices for energy states in the snow+soil subdomain
-    ! ixSnowSoilHyd           => indx_data%var(iLookINDEX%ixSnowSoilHyd)%dat    ,& ! intent(in): [i4b(:)] indices for hydrology states in the snow+soil subdomain
-    ! ixSnowOnlyNrg           => indx_data%var(iLookINDEX%ixSnowOnlyNrg)%dat    ,& ! intent(in): [i4b(:)] indices for energy states in the snow subdomain
+    ixCasNrg                => indx_data%var(iLookINDEX%ixCasNrg)%dat(1,:)      ,& ! intent(in): [i4b]    index of canopy air space energy state variable
+    ixVegNrg                => indx_data%var(iLookINDEX%ixVegNrg)%dat(1,:)      ,& ! intent(in): [i4b]    index of canopy energy state variable
+    ixVegHyd                => indx_data%var(iLookINDEX%ixVegHyd)%dat(1,:),      & ! intent(in): [i4b]    index of canopy hydrology state variable (mass)
+    ixAqWat                 => indx_data%var(iLookINDEX%ixAqWat)%dat(1,:)       ,& ! intent(in): [i4b]    index of water storage in the aquifer
+    ixSnowSoilNrg           => indx_data%var(iLookINDEX%ixSnowSoilNrg)%dat    ,& ! intent(in): [i4b(:)] indices for energy states in the snow+soil subdomain
+    ixSnowSoilHyd           => indx_data%var(iLookINDEX%ixSnowSoilHyd)%dat    ,& ! intent(in): [i4b(:)] indices for hydrology states in the snow+soil subdomain
+    ixSnowOnlyNrg           => indx_data%var(iLookINDEX%ixSnowOnlyNrg)%dat    ,& ! intent(in): [i4b(:)] indices for energy states in the snow subdomain
     ! ixSoilOnlyNrg           => indx_data%var(iLookINDEX%ixSoilOnlyNrg)%dat    ,& ! intent(in): [i4b(:)] indices for energy states in the soil subdomain
     ! ixSoilOnlyHyd           => indx_data%var(iLookINDEX%ixSoilOnlyHyd)%dat    ,& ! intent(in): [i4b(:)] indices for hydrology states in the soil subdomain
-    ! layerType               => indx_data%var(iLookINDEX%layerType)%dat         & ! intent(in): [i4b(:)] named variables defining the type of layer in snow+soil domain
+    layerType               => indx_data%var(iLookINDEX%layerType)%dat         & ! intent(in): [i4b(:)] named variables defining the type of layer in snow+soil domain
     ) ! association to necessary variables for the residual computations
 
     ! initialize error control
@@ -306,8 +306,8 @@ subroutine summaSolve4ida(&
     
     ! fill eqns_data which will be required later to call eval8summa4ida
     eqns_data%dt             = dt
-    ! allocate(eqns_data%nSnow(nGRU))
-    ! allocate(eqns_data%nLayers(nGRU))
+    ! allocate(eqns_data%nSnow_p(nGRU))
+    ! allocate(eqns_data%nLayers_p(nGRU))
     eqns_data%nGRU = nGRU
     eqns_data%nSnow_p          => nSnow
     eqns_data%nSoil          = nSoil
@@ -315,7 +315,7 @@ subroutine summaSolve4ida(&
     eqns_data%nState         = nState
     eqns_data%ixMatrix       = ixMatrix
     eqns_data%firstSubStep   = firstSubStep
-    ! allocate(eqns_data%computeVegFlux(nGRU))
+    ! allocate(eqns_data%computeVegFlux_p(nGRU))
     eqns_data%computeVegFlux_p => computeVegFlux
     eqns_data%scalarSolution = scalarSolution
     eqns_data%deriv_data_p     => deriv_data
@@ -337,10 +337,8 @@ subroutine summaSolve4ida(&
     
     ! allocate space and fill
     allocate( eqns_data%model_decisions(maxvarDecisions) ); eqns_data%model_decisions = model_decisions
-    allocate( eqns_data%atol(nState,nGRU) ); 
-    eqns_data%atol = atol
-    allocate( eqns_data%rtol(nState,nGRU) ); 
-    eqns_data%rtol = rtol
+    allocate( eqns_data%atol(nState,nGRU) ); eqns_data%atol = atol
+    allocate( eqns_data%rtol(nState,nGRU) ); eqns_data%rtol = rtol
     ! allocate( eqns_data%sMul(nState,nGRU) ); 
     eqns_data%sMul_p => sMul
     ! allocate( eqns_data%dMat(nState,nGRU) ); 
@@ -376,16 +374,25 @@ allocate( eqns_data%scalarCanopyWatPrime(nGRU))
     ! need the following values for the first substep
     call allocate_device_flux_prev(flux_prev,nSoil,nGRU)
     ! flux_prev = flux_data
-    flux_prev%data = flux_data%data
-    eqns_data%scalarCanopyTempPrev    = eqns_data%prog_data_p%scalarCanopyTemp
-    eqns_data%mLayerTempPrev       = eqns_data%prog_data_p%mLayerTemp
-    eqns_data%scalarCanopyTempTrial   = eqns_data%prog_data_p%scalarCanopyTemp
-    eqns_data%mLayerTempTrial      = eqns_data%prog_data_p%mLayerTemp
-    eqns_data%mLayerMatricHeadPrev = eqns_data%prog_data_p%mLayerMatricHead
+    flux_prev%dat = flux_data%dat
+    associate(scalarCanopyTempPrev => eqns_data%scalarCanopyTempPrev, &
+      scalarCanopyTempTrial => eqns_data%scalarCanopyTempTrial, &
+      scalarCanopyTemp => eqns_data%prog_data_p%var(iLookPROG%scalarCanopyTemp)%dat(1,:))
+      !$cuf kernel do(1) <<<*,*>>>
+      do iGRU=1,nGRU
+        scalarCanopyTempPrev(iGRU) = scalarCanopyTemp(iGRU)
+        scalarCanopyTempTrial(iGRU) = scalarCanopyTemp(iGRU)
+      end do
+    end associate
+    ! eqns_data%scalarCanopyTempPrev    = eqns_data%prog_data_p%var(iLookPROG%scalarCanopyTemp)%dat(1,:)
+    eqns_data%mLayerTempPrev       = eqns_data%prog_data_p%var(iLookPROG%mLayerTemp)%dat
+    ! eqns_data%scalarCanopyTempTrial   = eqns_data%prog_data_p%var(iLookPROG%scalarCanopyTemp)%dat(1,:)
+    eqns_data%mLayerTempTrial      = eqns_data%prog_data_p%var(iLookPROG%mLayerTemp)%dat
+    eqns_data%mLayerMatricHeadPrev = eqns_data%prog_data_p%var(iLookPROG%mLayerMatricHead)%dat
     mLayerMatricHeadPrimePrev         = 0._rkind
-    ! mLayerMatricHeadPrimePrev = eqns_data%mLayerMatricHeadPrime
+    mLayerMatricHeadPrimePrev = eqns_data%mLayerMatricHeadPrime
     dCompress_dPsiPrev             = 0._rkind
-    ! dCompress_dPsiPrev = eqns_data%deriv_data%dCompress_dPsi_m
+    dCompress_dPsiPrev = eqns_data%deriv_data_p%var(iLookDERIV%dCompress_dPsi)%dat
     resVecPrev                     = 0._rkind
     balance                        = 0._rkind
     
@@ -470,6 +477,7 @@ allocate( eqns_data%scalarCanopyWatPrime(nGRU))
 
       ! call IDASolve, advance solver just one internal step
       retvalr = FIDASolve(ida_mem, dt_cur, tret, sunvec_y, sunvec_yp, IDA_ONE_STEP)
+      ! print*, tret
       ! early return if IDASolve failed
       if( retvalr < 0 )then
         idaSucceeds = .false.
@@ -482,8 +490,8 @@ allocate( eqns_data%scalarCanopyWatPrime(nGRU))
     
       tooMuchMelt = .false.
       tooMuchMelt_d = .false.
-      call checkMelt<<<blocks,threads>>>(nGRU,eqns_data%indx_data_p%nSnow,model_decisions(iLookDECISIONS%nrgConserv)%iDecision.ne.closedForm,tooMuchMelt_d,&
-eqns_data%indx_data_p%ixSnowOnlyNrg,eqns_data%indx_data_p%ixVegHyd,&
+      call checkMelt<<<blocks,threads>>>(nGRU,nSnow,model_decisions(iLookDECISIONS%nrgConserv)%iDecision.ne.closedForm,tooMuchMelt_d,&
+ixSnowOnlyNrg,ixVegHyd,&
 stateVec)
       tooMuchMelt = tooMuchMelt_d
       if(tooMuchMelt)exit
@@ -533,23 +541,23 @@ stateVec)
         dt_mult = dt_diff
       end if
 
-      call update_mLayerCmpress(mLayerCmpress_sum,eqns_data%deriv_data_p%dCompress_dPsi_m,eqns_data%mLayerMatricHeadPrime, dCompress_dPsiPrev, mLayerMatricHeadPrimePrev,nGRU,nSoil,dt_mult)                                                
+      call update_mLayerCmpress(mLayerCmpress_sum,eqns_data%deriv_data_p%var(iLookDERIV%dCompress_dPsi)%dat,eqns_data%mLayerMatricHeadPrime, dCompress_dPsiPrev, mLayerMatricHeadPrimePrev,nGRU,nSoil,dt_mult)                                                
       test_weights = test_weights + dt_diff / dt_cur
     
       call updateBalance<<<blocks,threads>>>(computNrgBalance,computMassBalance, &
-  nGRU, eqns_data%indx_data_p%nLayers, &
-  eqns_data%indx_data_p%ixCasNrg, eqns_data%indx_data_p%ixVegNrg, eqns_data%indx_data_p%ixVegHyd, eqns_data%indx_data_p%ixAqWat,&
-  eqns_data%indx_data_p%ixSnowSoilNrg, eqns_data%indx_data_p%ixSnowSoilHyd, &
+  nGRU, nLayers, &
+  ixCasNrg, ixVegNrg, ixVegHyd, ixAqWat,&
+  ixSnowSoilNrg, ixSnowSoilHyd, &
   balance,eqns_data%resVec,resVecPrev,dt_mult,dt)
       ! save required quantities for next step
       eqns_data%scalarCanopyTempPrev         = eqns_data%scalarCanopyTempTrial
       eqns_data%mLayerTempPrev            = eqns_data%mLayerTempTrial
       eqns_data%mLayerMatricHeadPrev      = eqns_data%mLayerMatricHeadTrial
       mLayerMatricHeadPrimePrev           = eqns_data%mLayerMatricHeadPrime
-      dCompress_dPsiPrev                  = eqns_data%deriv_data_p%dCompress_dPsi_m
+      dCompress_dPsiPrev                  = eqns_data%deriv_data_p%var(iLookDERIV%dCompress_dPsi)%dat
       tretPrev                               = tret(1)
       resVecPrev                          = eqns_data%resVec
-      flux_prev%data                              = eqns_data%flux_data_p%data
+      flux_prev%dat                              = eqns_data%flux_data_p%dat
     
     enddo ! while loop on one_step mode until time dt_cur
     !****************************** End of Main Solver ***************************************
@@ -560,8 +568,8 @@ stateVec)
       ! diag_data     = eqns_data%diag_data
       ! flux_data     = eqns_data%flux_data
       ! deriv_data    = eqns_data%deriv_data
-      ixSaturation  = eqns_data%ixSaturation
-      ! indx_data%numberFluxCalc = eqns_data%indx_data_p%numberFluxCalc
+      ! ixSaturation  = eqns_data%ixSaturation
+      ! indx_data%numberFluxCalc = eqns_data%indx_data%numberFluxCalc
       ! indx_data%var(iLookINDEX%numberFluxCalc)%dat(1) = eqns_data%indx_data%var(iLookINDEX%numberFluxCalc)%dat(1) !only number of flux calculations changes in indx_data
       err           = eqns_data%err
       message       = eqns_data%message
@@ -584,7 +592,6 @@ stateVec)
     deallocate( eqns_data%resVec )
     deallocate( eqns_data%resSink )
     deallocate( eqns_data%ixSaturation )
-    deallocate(eqns_data%rtol); deallocate(eqns_data%atol)
     ! deallocate( eqns_data%nSnow )
     call deallocate_device_flux_data(flux_prev)
 
@@ -593,16 +600,16 @@ stateVec)
                                     netFails, qLast, qCur, hInitUsed, hLast, &
                                     hCur, tCur)
     
-    diag_data%numSteps = nStepsSun(1)
-    diag_data%numResEvals = nREvals(1)
-    diag_data%numLinSolvSetups = nLinSetups(1)
-    diag_data%numErrTestFails = netFails(1)
-    diag_data%kLast = qLast(1)
-    diag_data%kCur = qCur(1)
-    diag_data%hInitUsed = hInitUsed(1)
-    diag_data%hLast = hLast(1)
-    diag_data%hCur = hCur(1)
-    diag_data%tCur = tCur(1)
+    diag_data%var(iLookDIAG%numSteps)%dat = nStepsSun(1)
+    diag_data%var(iLookDIAG%numResEvals)%dat = nREvals(1)
+    diag_data%var(iLookDIAG%numLinSolvSetups)%dat = nLinSetups(1)
+    diag_data%var(iLookDIAG%numErrTestFails)%dat = netFails(1)
+    diag_data%var(iLookDIAG%kLast)%dat = qLast(1)
+    diag_data%var(iLookDIAG%kCur)%dat = qCur(1)
+    diag_data%var(iLookDIAG%hInitUsed)%dat = hInitUsed(1)
+    diag_data%var(iLookDIAG%hLast)%dat = hLast(1)
+    diag_data%var(iLookDIAG%hCur)%dat = hCur(1)
+    diag_data%var(iLookDIAG%tCur)%dat = tCur(1)
 
     call FIDAFree(ida_mem)
     retval = FSUNLinSolFree(sunlinsol_LS)
@@ -666,7 +673,7 @@ subroutine setSolverParams(dt_cur,mpar_data,ida_mem,retval)
 
   ! calling variables
   real(rkind),intent(in)        :: dt_cur             ! current whole time step
-  type(mpar_data_device),intent(in)  :: mpar_data       ! model parameters
+  type(var_dlength_device),intent(in)  :: mpar_data       ! model parameters
   type(c_ptr),intent(inout)     :: ida_mem            ! IDA memory
   integer(i4b),intent(out)      :: retval             ! return value
 
@@ -676,15 +683,15 @@ subroutine setSolverParams(dt_cur,mpar_data,ida_mem,retval)
   integer,parameter           :: fail_iter = 50     ! maximum number of error test and convergence test failures, default 10
   
   associate(&
-    max_order         => mpar_data%idaMaxOrder,         & ! maximum BDF order
-    max_err_test_fail => mpar_data%idaMaxErrTestFail,   & ! maximum number of error test failures
-    max_steps         => mpar_data%idaMaxInternalSteps, & ! maximum number of steps
-    h_init            => mpar_data%idaInitStepSize,     & ! initial stepsize
-    h_min             => mpar_data%idaMinStepSize       & ! minimum stepsize
+    max_order         => mpar_data%var(iLookPARAM%idaMaxOrder)%dat,         & ! maximum BDF order
+    max_err_test_fail => mpar_data%var(iLookPARAM%idaMaxErrTestFail)%dat,   & ! maximum number of error test failures
+    max_steps         => mpar_data%var(iLookPARAM%idaMaxInternalSteps)%dat, & ! maximum number of steps
+    h_init            => mpar_data%var(iLookPARAM%idaInitStepSize)%dat,     & ! initial stepsize
+    h_min             => mpar_data%var(iLookPARAM%idaMinStepSize)%dat       & ! minimum stepsize
     )
     
     ! Set the maximum BDF order
-    retval = FIDASetMaxOrd(ida_mem, int(max_order))
+    retval = FIDASetMaxOrd(ida_mem, int(maxval(max_order)))
     if (retval /= 0) return
 
     ! Set coefficient in the nonlinear convergence test
@@ -700,24 +707,23 @@ subroutine setSolverParams(dt_cur,mpar_data,ida_mem,retval)
     if (retval /= 0) return
 
     !  Set maximum number of error test failures
-    retval = FIDASetMaxErrTestFails(ida_mem, int(max_err_test_fail))
+    retval = FIDASetMaxErrTestFails(ida_mem, int(maxval(max_err_test_fail)))
     if (retval /= 0) return
 
     ! Set maximum number of steps
-    retval = FIDASetMaxNumSteps(ida_mem, int(max_steps, kind=8))
+    retval = FIDASetMaxNumSteps(ida_mem, int(maxval(max_steps), kind=8))
     if (retval /= 0) return
 
     ! Set maximum stepsize
-    ! retval = FIDASetMaxStep(ida_mem, dt_cur)
-    retval = FIDASetMaxStep(ida_mem, dt_cur / 100._rkind)
+    retval = FIDASetMaxStep(ida_mem, dt_cur)
     if (retval /= 0) return
 
     ! Set initial stepsize
-    retval = FIDASetInitStep(ida_mem, h_init)
+    retval = FIDASetInitStep(ida_mem, maxval(h_init))
     if (retval /= 0) return
 
     ! Set minimum stepsize
-    retval = FIDASetMinStep(ida_mem, h_min)
+    retval = FIDASetMinStep(ida_mem, maxval(h_min))
     if (retval /= 0) return
   end associate    ! end association to variables in the data structure
 

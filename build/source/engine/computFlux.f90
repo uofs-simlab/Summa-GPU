@@ -21,7 +21,7 @@
 module computFlux_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! provide access to the derived types and classes used to define data structures and class objects
 USE data_types,only:&
@@ -31,10 +31,10 @@ USE data_types,only:&
                     var_dlength,        & ! data vector with variable length dimension (rkind)
                     model_options,      & ! defines the model decisions
                     out_type_vegNrgFlux,                   & ! classes for vegNrgFlux call
-                    out_type_ssdNrgFlux,& ! classes for ssdNrgFlux call
+                    out_type_snowSoilNrgFlux,& ! classes for ssdNrgFlux call
                     out_type_vegLiqFlux,                   & ! classes for vegLiqFlux call
-                    out_type_snowLiqFlx,& ! classes for snowLiqFlx call                
-                    out_type_soilLiqFlx,& ! classes for soilLiqFlx call
+                    out_type_snowLiqFlux,& ! classes for snowLiqFlx call                
+                    out_type_soilLiqFlux,& ! classes for soilLiqFlx call
                     out_type_groundwatr,& ! classes for groundwatr call
                     out_type_bigAquifer   ! classes for bigAquifer call
 
@@ -182,18 +182,18 @@ subroutine computFlux(&
   ! input: data structures
   type(decisions_device),intent(in)     :: decisions          ! model decisions
   type(model_options),intent(in)  :: model_decisions(:)          ! model decisions
-  type(type_data_device),        intent(in)     :: type_data                   ! type of vegetation and soil
-  type(attr_data_device),        intent(in)     :: attr_data                   ! spatial attributes
-  type(mpar_data_device),  intent(in)     :: mpar_data                   ! model parameters
-  type(forc_data_device),        intent(in)     :: forc_data                   ! model forcing data
-  type(bvar_data_device),  intent(in)     :: bvar_data                   ! model variables for the local basin
-  type(prog_data_device),  intent(in)     :: prog_data                   ! prognostic variables for a local HRU
-  type(indx_data_device),  intent(in)     :: indx_data                   ! indices defining model states and layers
+  type(var_i_device),        intent(in)     :: type_data                   ! type of vegetation and soil
+  type(var_d_device),        intent(in)     :: attr_data                   ! spatial attributes
+  type(var_dlength_device),  intent(in)     :: mpar_data                   ! model parameters
+  type(var_d_device),        intent(in)     :: forc_data                   ! model forcing data
+  type(var_dlength_device),  intent(in)     :: bvar_data                   ! model variables for the local basin
+  type(var_dlength_device),  intent(in)     :: prog_data                   ! prognostic variables for a local HRU
+  type(var_ilength_device),  intent(in)     :: indx_data                   ! indices defining model states and layers
   type(veg_parameters),intent(in) :: veg_param
   ! input-output: data structures
-  type(diag_data_device),intent(inout)    :: diag_data                   ! diagnostic variables for a local HRU
-  type(flux_data_device),intent(inout)    :: flux_data                   ! model fluxes for a local HRU
-  type(deriv_data_device),intent(inout)    :: deriv_data                  ! derivatives in model fluxes w.r.t. relevant state variables
+  type(var_dlength_device),intent(inout)    :: diag_data                   ! diagnostic variables for a local HRU
+  type(var_dlength_index_device),intent(inout)    :: flux_data                   ! model fluxes for a local HRU
+  type(var_dlength_device),intent(inout)    :: deriv_data                  ! derivatives in model fluxes w.r.t. relevant state variables
   ! input-output: flux vector and baseflow derivatives
   integer(i4b),intent(inout),device         :: ixSaturation(:)                ! index of the lowest saturated layer (NOTE: only computed on the first iteration)
   real(rkind),intent(out),device            :: dBaseflow_dMatric(:,:,:)      ! derivative in baseflow w.r.t. matric head (s-1)
@@ -212,10 +212,10 @@ subroutine computFlux(&
   ! ---------------------- classes for flux subroutine arguments (classes defined in data_types module) ----------------------
   !      ** intent(in) arguments **       ||       ** intent(inout) arguments **        ||      ** intent(out) arguments **
   type(out_type_vegNrgFlux) :: out_vegNrgFlux ! vegNrgFlux arguments
-  type(out_type_ssdNrgFlux) :: out_ssdNrgFlux ! ssdNrgFlux arguments
+  type(out_type_snowSoilNrgFlux) :: out_ssdNrgFlux ! ssdNrgFlux arguments
   type(out_type_vegLiqFlux) :: out_vegLiqFlux ! vegLiqFlux arguments
-  type(out_type_snowLiqFlx) :: out_snowLiqFlx ! snowLiqFlx arguments
-  type(out_type_soilLiqFlx) :: out_soilLiqFlx ! soilLiqFlx arguments
+  type(out_type_snowLiqFlux) :: out_snowLiqFlx ! snowLiqFlx arguments
+  type(out_type_soilLiqFlux) :: out_soilLiqFlx ! soilLiqFlx arguments
   type(out_type_groundwatr) :: out_groundwatr ! groundwatr arguments
   type(out_type_bigAquifer) :: out_bigAquifer ! bigAquifer arguments
   ! -------------------------------------------------------------------------------------------------------------------------
@@ -297,8 +297,8 @@ contains
     threads = dim3(128,1,1)
   blocks = dim3(nGRU/128+1,1,1)
 
-  call soilForcingNoSnow_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,nSnow,&
-    flux_data%ixScalarRainPlusMelt,flux_data%ixScalarThroughfallRain,flux_data%ixScalarCanopyLiqDrainage,drainageMeltPond,flux_data%data)
+  call soilForcingNoSnow_kernel<<<blocks,threads>>>(nGRU,nSnow,&
+    flux_data%var(iLookFLUX%ScalarRainPlusMelt)%ixStart,flux_data%var(iLookFLUX%ScalarThroughfallRain)%ixStart,flux_data%var(iLookFLUX%ScalarCanopyLiqDrainage)%ixStart,drainageMeltPond,flux_data%dat)
  end subroutine soilForcingNoSnow
 
  subroutine zeroBaseflowFluxes
@@ -306,7 +306,7 @@ contains
     threads = dim3(128,1,1)
   blocks = dim3(nGRU/128+1,1,1)
 
-  call zeroBaseflowFluxes_kernel<<<blocks,threads>>>(nGRU,nSoil,flux_data%numFluxData,flux_data%data,flux_data%ixScalarExfiltration,flux_data%ixMLayerColumnOutflow_start,flux_data%ixMLayerBaseflow_start)
+  call zeroBaseflowFluxes_kernel<<<blocks,threads>>>(nGRU,nSoil,flux_data%dat,flux_data%var(iLookFLUX%ScalarExfiltration)%ixStart,flux_data%var(iLookFLUX%MLayerColumnOutflow)%ixStart,flux_data%var(iLookFLUX%MLayerBaseflow)%ixStart,flux_data%var(iLookFLUX%scalarSoilBaseflow)%ixStart)
  end subroutine zeroBaseflowFluxes
 
  subroutine computeBaseflowRunoff
@@ -318,33 +318,41 @@ contains
     threads = dim3(128,1,1)
   blocks = dim3(nGRU/128+1,1,1)
 
-  call computeBaseflowRunoff_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,nSoil,&
-  flux_data%data, &
-  flux_data%ixScalarSoilBaseflow,flux_data%ixMLayerBaseflow_start,flux_data%ixScalarTotalRunoff,flux_data%ixScalarSurfaceRunoff,flux_data%ixScalarSoilDrainage)
+  call computeBaseflowRunoff_kernel<<<blocks,threads>>>(nGRU,nSoil,&
+  flux_data%dat, &
+  flux_data%var(iLookFLUX%ScalarSoilBaseflow)%ixStart,flux_data%var(iLookFLUX%MLayerBaseflow)%ixStart,flux_data%var(iLookFLUX%ScalarTotalRunoff)%ixStart,flux_data%var(iLookFLUX%ScalarSurfaceRunoff)%ixStart,flux_data%var(iLookFLUX%ScalarSoilDrainage)%ixStart)
  end subroutine computeBaseflowRunoff  
 
  subroutine zeroAquiferFluxes
       type(dim3) :: blocks,threads
     threads = dim3(128,1,1)
   blocks = dim3(nGRU/128+1,1,1)
-call zeroAquiferFluxes_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,indx_data%ixAqWat,flux_data%data,flux_data%ixScalarAquiferTranspire,flux_data%ixScalarAquiferRecharge,flux_data%ixScalarAquiferBaseflow,deriv_data%dBaseflow_dAquifer)
+  associate(dBaseflow_dAquifer => deriv_data%var(iLookDERIV%dBaseflow_dAquifer)%dat(1,:), &
+    ixAqWat => indx_data%var(iLookINDEX%ixAqWat)%dat(1,:))
+call zeroAquiferFluxes_kernel<<<blocks,threads>>>(nGRU,ixAqWat,flux_data%dat,flux_data%var(iLookFLUX%ScalarAquiferTranspire)%ixStart,flux_data%var(iLookFLUX%ScalarAquiferRecharge)%ixStart,flux_data%var(iLookFLUX%ScalarAquiferBaseflow)%ixStart,dBaseflow_dAquifer)
+end associate
  end subroutine zeroAquiferFluxes
 
  ! **** Subroutines for starting/ending operations of computFlux ****
  subroutine initialize_computFlux
     type(dim3) :: blocks,threads
+    integer(i4b) :: iGRU
     threads = dim3(128,1,1)
     blocks = dim3(nGRU/128+1,1,1)
 
+
   ! operations to prep for the start of computFlux
   associate(&
-   numFluxCalls                 => diag_data%numFluxCalls,         & ! intent(out): [dp] number of flux calls (-)
+   numFluxCalls                 => diag_data%var(iLookDIAG%numFluxCalls)%dat(1,:),         & ! intent(out): [dp] number of flux calls (-)
    ixSpatialGroundwater         => model_decisions(iLookDECISIONS%spatial_gw)%iDecision, & ! intent(in): [i4b] spatial representation of groundwater (local-column or single-basin)
    ixGroundwater                => model_decisions(iLookDECISIONS%groundwatr)%iDecision, & ! intent(in): [i4b] groundwater parameterization
-   iLayerLiqFluxSnow            => flux_data%ixILayerLiqFluxSnow_start,       & ! intent(out): [dp(0:)] vertical liquid water flux at snow layer interfaces (-)
-   iLayerLiqFluxSoil            => flux_data%ixILayerLiqFluxSoil_start        ) ! intent(out): [dp(0:)] vertical liquid water flux at soil layer interfaces (-)
+   iLayerLiqFluxSnow            => flux_data%var(iLookFLUX%iLayerLiqFluxSnow)%ixStart,       & ! intent(out): [dp(0:)] vertical liquid water flux at snow layer interfaces (-)
+   iLayerLiqFluxSoil            => flux_data%var(iLookFLUX%iLayerLiqFluxSoil)%ixStart        ) ! intent(out): [dp(0:)] vertical liquid water flux at soil layer interfaces (-)
 
-   numFluxCalls = numFluxCalls+1 ! increment the number of flux calls
+   !$cuf kernel do(1) <<<*,*>>>
+   do iGRU=1,nGRU
+   numFluxCalls(iGRU) = numFluxCalls(iGRU)+1 ! increment the number of flux calls
+   end do
 
    ! modify the groundwater representation for this single-column implementation
    select case(ixSpatialGroundwater)
@@ -356,7 +364,7 @@ call zeroAquiferFluxes_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,ind
    ! initialize liquid water fluxes throughout the snow and soil domains
    ! NOTE: used in the energy routines, which is called before the hydrology routines
    if (firstFluxCall) then
-     call initialize_computeFlux_kernel<<<blocks,threads>>>(nGRU,nSoil,nSnow,flux_data%data,flux_data%numFluxData,iLayerLiqFluxSnow,iLayerLiqFluxSoil)
+     call initialize_computeFlux_kernel<<<blocks,threads>>>(nGRU,nSoil,nSnow,flux_data%dat,iLayerLiqFluxSnow,iLayerLiqFluxSoil)
    end if
   end associate
  end subroutine initialize_computFlux
@@ -367,15 +375,20 @@ call zeroAquiferFluxes_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,ind
       type(dim3) :: blocks,threads
     threads = dim3(128,1,1)
     blocks = dim3(nGRU/128+1,1,1)
-
-    call finalize_computFlux_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,nSoil,maxSnowLayers,nLayers,&
-    indx_data%ixCasNrg,indx_data%ixVegNrg,indx_data%ixVegHyd,&
-    flux_data%data,flux_data%ixScalarCanairNetNrgFlux,flux_data%ixScalarCanopyNetNrgFlux,flux_data%ixScalarCanopyNetLiqFlux,diag_data%scalarCanopyDepth,&
-    indx_data%ixSnowSoilNrg,flux_data%ixmLayerNrgFlux_start,&
+    associate(canopyDepth => diag_data%var(iLookDIAG%scalarCanopyDepth)%dat(1,:), &
+      ixCasNrg => indx_data%var(iLookINDEX%ixCasNrg)%dat(1,:), &
+      ixVegNrg => indx_data%var(iLookINDEX%ixVegNrg)%dat(1,:), &
+      ixVegHyd => indx_data%var(iLookINDEX%ixVegHyd)%dat(1,:), &
+      ixAqWat => indx_data%var(iLookINDEX%ixAqWat)%dat(1,:))
+    call finalize_computFlux_kernel<<<blocks,threads>>>(nGRU,nSoil,maxSnowLayers,nLayers,&
+    ixCasNrg,ixVegNrg,ixVegHyd,&
+    flux_data%dat,flux_data%var(iLookFLUX%ScalarCanairNetNrgFlux)%ixStart,flux_data%var(iLookFLUX%ScalarCanopyNetNrgFlux)%ixStart,flux_data%var(iLookFLUX%ScalarCanopyNetLiqFlux)%ixStart,canopyDepth,&
+    indx_data%var(iLookINDEX%ixSnowSoilNrg)%dat,flux_data%var(iLookFLUX%mLayerNrgFlux)%ixStart,&
     fluxVec,&
-    indx_data%ixAqWat,indx_data%ixSnowSoilHyd,indx_data%layerType,nSnow,&
-    flux_data%ixMLayerLiqFluxSnow_start,flux_data%ixMLayerLiqFluxSoil_start,&
-    flux_data%ixScalarAquiferTranspire,flux_data%ixScalarAquiferRecharge,flux_data%ixScalarAquiferBaseflow)
+    ixAqWat,indx_data%var(iLookINDEX%ixSnowSoilHyd)%dat,indx_data%var(iLookINDEX%layerType)%dat,nSnow,&
+    flux_data%var(iLookFLUX%MLayerLiqFluxSnow)%ixStart,flux_data%var(iLookFLUX%mLayerLiqFluxSoil)%ixStart,&
+    flux_data%var(iLookFLUX%ScalarAquiferTranspire)%ixStart,flux_data%var(iLookFLUX%ScalarAquiferRecharge)%ixStart,flux_data%var(iLookFLUX%ScalarAquiferBaseflow)%ixStart)
+    end associate
 
    firstFluxCall=.false. ! set the first flux call to false
  end subroutine finalize_computFlux
@@ -387,8 +400,15 @@ call zeroAquiferFluxes_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,ind
     threads = dim3(128,1,1)
   blocks = dim3(nGRU/128+1,1,1)
 
-  call initialize_vegNrgFlux_kernel<<<blocks,threads>>>(nGRU,indx_data%ixCasNrg,indx_data%ixVegNrg,indx_data%ixTopNrg,&
-  deriv_data%dCanLiq_dTcanopy,deriv_data%dTheta_dTkCanopy,diag_data%scalarCanopyDepth)
+  associate(canopyDepth => diag_data%var(iLookDIAG%scalarCanopyDepth)%dat(1,:), &
+    dCanLiq_dTcanopy => deriv_data%var(iLookDERIV%dCanLiq_dTcanopy)%dat(1,:), &
+    dTheta_dTkCanopy => deriv_data%var(iLookDERIV%dTheta_dTkCanopy)%dat(1,:), &
+    ixCasNrg => indx_data%var(iLookINDEX%ixCasNrg)%dat(1,:), &
+    ixVegNrg => indx_data%var(iLookINDEX%ixVegNrg)%dat(1,:), &
+    ixTopNrg => indx_data%var(iLookINDEX%ixTopNrg)%dat(1,:))
+  call initialize_vegNrgFlux_kernel<<<blocks,threads>>>(nGRU,ixCasNrg,ixVegNrg,ixTopNrg,&
+  dCanLiq_dTcanopy,dTheta_dTkCanopy,canopyDepth)
+  end associate
  end subroutine initialize_vegNrgFlux
 
  ! **** end vegNrgFlux ****
@@ -402,8 +422,8 @@ call zeroAquiferFluxes_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,ind
     threads = dim3(128,1,1)
   blocks = dim3(nGRU/128+1,1,1)
 
-   call finalize_ssdNrgFlux_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,nSoil,maxSnowLayers,nLayers,&
-  flux_data%data,flux_data%ixmLayerNrgFlux_start,flux_data%ixmlayerNrgFlux_end,flux_data%ixiLayerNrgFlux_start,flux_data%ixiLayerNrgFlux_end,prog_data%mLayerDepth)
+   call finalize_ssdNrgFlux_kernel<<<blocks,threads>>>(nGRU,nSoil,maxSnowLayers,nLayers,&
+  flux_data%dat,flux_data%var(iLookFLUX%mLayerNrgFlux)%ixStart,flux_data%var(iLookFLUX%mlayerNrgFlux)%ixEnd,flux_data%var(iLookFLUX%iLayerNrgFlux)%ixStart,flux_data%var(iLookFLUX%iLayerNrgFlux)%ixEnd,prog_data%var(iLookPROG%mLayerDepth)%dat)
 
  end subroutine finalize_ssdNrgFlux
  ! **** end ssdNrgFlux ****
@@ -416,15 +436,15 @@ call zeroAquiferFluxes_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,ind
 
   call out_vegLiqFlux%finalize(err,cmessage)
   associate( &
-    ixVegHyd => indx_data%ixVegHyd, &
-   scalarThroughfallRain        => flux_data%ixScalarThroughfallRain,         & ! intent(out): [dp] rain that reaches the ground without ever touching the canopy (kg m-2 s-1)
-   scalarCanopyLiqDrainage      => flux_data%ixScalarCanopyLiqDrainage,       & ! intent(out): [dp] drainage of liquid water from the vegetation canopy (kg m-2 s-1)
-   scalarThroughfallRainDeriv   => deriv_data%scalarThroughfallRainDeriv  ,& ! intent(out): [dp] derivative in throughfall w.r.t. canopy liquid water
-   scalarCanopyLiqDrainageDeriv => deriv_data%scalarCanopyLiqDrainageDeriv,& ! intent(out): [dp] derivative in canopy drainage w.r.t. canopy liquid water
-   scalarCanopyNetLiqFlux       => flux_data%ixScalarCanopyNetLiqFlux,        & ! intent(out): [dp] net liquid water flux for the vegetation canopy (kg m-2 s-1)
-   scalarRainfall               => flux_data%ixScalarRainfall,                & ! intent(in):  [dp] rainfall rate (kg m-2 s-1)
-   scalarCanopyEvaporation      => flux_data%ixScalarCanopyEvaporation,       & ! intent(out): [dp] canopy evaporation/condensation (kg m-2 s-1)
-   scalarCanopyLiqDeriv         => deriv_data%scalarCanopyLiqDeriv         ) ! intent(out): [dp] derivative in (throughfall + drainage) w.r.t. canopy liquid water
+    ixVegHyd => indx_data%var(iLookINDEX%ixVegHyd)%dat(1,:), &
+   scalarThroughfallRain        => flux_data%var(iLookFLUX%ScalarThroughfallRain)%ixStart,         & ! intent(out): [dp] rain that reaches the ground without ever touching the canopy (kg m-2 s-1)
+   scalarCanopyLiqDrainage      => flux_data%var(iLookFLUX%ScalarCanopyLiqDrainage)%ixStart,       & ! intent(out): [dp] drainage of liquid water from the vegetation canopy (kg m-2 s-1)
+   scalarThroughfallRainDeriv   => deriv_data%var(iLookDERIV%scalarThroughfallRainDeriv)%dat(1,:)  ,& ! intent(out): [dp] derivative in throughfall w.r.t. canopy liquid water
+   scalarCanopyLiqDrainageDeriv => deriv_data%var(iLookDERIV%scalarCanopyLiqDrainageDeriv)%dat(1,:),& ! intent(out): [dp] derivative in canopy drainage w.r.t. canopy liquid water
+   scalarCanopyNetLiqFlux       => flux_data%var(iLookFLUX%ScalarCanopyNetLiqFlux)%ixStart,        & ! intent(out): [dp] net liquid water flux for the vegetation canopy (kg m-2 s-1)
+   scalarRainfall               => flux_data%var(iLookFLUX%ScalarRainfall)%ixStart,                & ! intent(in):  [dp] rainfall rate (kg m-2 s-1)
+   scalarCanopyEvaporation      => flux_data%var(iLookFLUX%ScalarCanopyEvaporation)%ixStart,       & ! intent(out): [dp] canopy evaporation/condensation (kg m-2 s-1)
+   scalarCanopyLiqDeriv         => deriv_data%var(iLookDERIV%scalarCanopyLiqDeriv)%dat(1,:)         ) ! intent(out): [dp] derivative in (throughfall + drainage) w.r.t. canopy liquid water
    ! error control
    if (err/=0) then; message=trim(message)//trim(cmessage); return; end if
   !  ! calculate the net liquid water flux for the vegetation canopy
@@ -432,9 +452,9 @@ call zeroAquiferFluxes_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,ind
   !  ! calculate the total derivative in the downward liquid flux
   !  scalarCanopyLiqDeriv   = scalarThroughfallRainDeriv + scalarCanopyLiqDrainageDeriv
 
-   call finalize_vegLiqFlux_kernel<<<blocks,threads>>>(nGRU,flux_Data%numFluxData,ixVegHyd,&
+   call finalize_vegLiqFlux_kernel<<<blocks,threads>>>(nGRU,ixVegHyd,&
   scalarThroughfallRain,scalarCanopyLiqDrainage,scalarThroughfallRainDeriv,&
-  scalarCanopyLiqDrainageDeriv,flux_data%data,scalarCanopyNetLiqFlux,&
+  scalarCanopyLiqDrainageDeriv,flux_data%dat,scalarCanopyNetLiqFlux,&
   scalarRainfall,scalarCanopyEvaporation,scalarCanopyLiqDeriv)
 
   end associate
@@ -449,9 +469,9 @@ call zeroAquiferFluxes_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,ind
     threads = dim3(128,1,1)
   blocks = dim3(nGRU/128+1,1,1)
 
-  call finalize_snowLiqFlx_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,nSoil,maxSnowLayers,nSnow,&
-  flux_data%data, &
-  flux_data%ixScalarRainPlusMelt,flux_data%ixMLayerLiqFluxSnow_start,flux_data%ixILayerLiqFluxSnow_start,prog_data%mLayerDepth,flux_data%ixScalarSnowDrainage)
+  call finalize_snowLiqFlx_kernel<<<blocks,threads>>>(nGRU,nSoil,maxSnowLayers,nSnow,&
+  flux_data%dat, &
+  flux_data%var(iLookFLUX%ScalarRainPlusMelt)%ixStart,flux_data%var(iLookFLUX%MLayerLiqFluxSnow)%ixStart,flux_data%var(iLookFLUX%iLayerLiqFluxSnow)%ixStart,prog_data%var(iLookPROG%mLayerDepth)%dat,flux_data%var(iLookFLUX%ScalarSnowDrainage)%ixStart)
  end subroutine finalize_snowLiqFlx
  ! **** end snowLiqFlx ****
 
@@ -464,10 +484,10 @@ call zeroAquiferFluxes_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,ind
   blocks = dim3(nGRU/128+1,1,1)
 
 
-  call finalize_soilLiqFlx_kernel<<<blocks,threads>>>(nGRU,nSoil,flux_data%numFluxData,maxSnowLayers,nSnow,&
-  flux_data%data, &
-  flux_data%ixMLayerLiqFluxSoil_start,flux_data%ixILayerLiqFluxSoil_start,prog_data%mLayerDepth,flux_data%ixScalarSoilDrainage,&
-  deriv_data%dq_dHydStateAbove_m,deriv_data%dq_dHydStateBelow_m,deriv_data%dq_dHydStateLayerSurfVec_m,deriv_data%dPsiLiq_dPsi0_m)
+  call finalize_soilLiqFlx_kernel<<<blocks,threads>>>(nGRU,nSoil,maxSnowLayers,nSnow,decisions%bcUpprSoiH,&
+  flux_data%dat, &
+  flux_data%var(iLookFLUX%MLayerLiqFluxSoil)%ixStart,flux_data%var(iLookFLUX%ILayerLiqFluxSoil)%ixStart,prog_data%var(iLookPROG%mLayerDepth)%dat,flux_data%var(iLookFLUX%ScalarSoilDrainage)%ixStart,&
+  deriv_data%var(iLookDERIV%dq_dHydStateAbove)%dat,deriv_data%var(iLookDERIV%dq_dHydStateBelow)%dat,deriv_data%var(iLookDERIV%dq_dHydStateLayerSurfVec)%dat,deriv_data%var(iLookDERIV%dPsiLiq_dPsi0)%dat)
  end subroutine finalize_soilLiqFlx
  ! **** end soilLiqFlx ****
 
@@ -484,18 +504,20 @@ call zeroAquiferFluxes_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,ind
     type(dim3) :: blocks,threads
     threads = dim3(128,1,1)
   blocks = dim3(nGRU/128+1,1,1)
-call finalize_bigAquifer_kernel<<<blocks,threads>>>(nGRU,flux_data%numFluxData,indx_data%ixAqWat,flux_data%data,flux_data%ixScalarTotalRunoff,flux_data%ixScalarSurfaceRunoff,flux_data%ixScalarAquiferBaseflow)
+  associate(ixAqWat => indx_data%var(iLookINDEX%ixAqWat)%dat(1,:))
+call finalize_bigAquifer_kernel<<<blocks,threads>>>(nGRU,ixAqWat,flux_data%dat,flux_data%var(iLookFLUX%ScalarTotalRunoff)%ixStart,flux_data%var(iLookFLUX%ScalarSurfaceRunoff)%ixStart,flux_data%var(iLookFLUX%ScalarAquiferBaseflow)%ixStart)
+end associate
  end subroutine finalize_bigAquifer
  ! **** end bigAquifer ****
 
 end subroutine computFlux
 
 
-attributes(global) subroutine initialize_computeFlux_kernel(nGRU,nSoil,nSnow,flux_data,numFluxData,iLayerLiqFluxSnow,iLayerLiqFluxSoil)
+attributes(global) subroutine initialize_computeFlux_kernel(nGRU,nSoil,nSnow,flux_data,iLayerLiqFluxSnow,iLayerLiqFluxSoil)
   integer(i4b),value :: nGRU,nSoil
-  integer(i4b),intent(in) :: nSnow(nGRU)
-  real(rkind) :: flux_data(numFluxData,nGRU)
-  integer(i4b),value :: iLayerLiqFluxSnow, iLayerLiqFluxSoil,numFluxData
+  integer(i4b),intent(in) :: nSnow(:)
+  real(rkind) :: flux_data(:,:)
+  integer(i4b),value :: iLayerLiqFluxSnow, iLayerLiqFluxSoil
   integer(i4b) :: iGRU,iLayer
   iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
 
@@ -509,17 +531,18 @@ attributes(global) subroutine initialize_computeFlux_kernel(nGRU,nSoil,nSnow,flu
   end do
 end subroutine
 
-attributes(global) subroutine finalize_soilLiqFlx_kernel(nGRU,nSoil,numFluxData,maxSnowLayers,nSnow,&
+attributes(global) subroutine finalize_soilLiqFlx_kernel(nGRU,nSoil,maxSnowLayers,nSnow,ixBcUpper,&
   flux_data, &
   mLayerLiqFluxSoil,iLayerLiqFluxSoil,mLayerDepth,scalarSoilDrainage,&
   dq_dHydStateAbove,dq_dHydStateBelow,dq_dHydStateLayerSurfVec,dPsiLiq_dPsi0)
-  integer(i4b),value :: nGRU,nSoil,numFluxData,maxSnowLayers
-  integer(i4b),intent(in) :: nSnow(nGRU)
-  real(rkind),intent(inout) :: flux_data(numFluxData,nGRU)
+  integer(i4b),value :: nGRU,nSoil,maxSnowLayers
+  integer(i4b),intent(in) :: ixBcUpper
+  integer(i4b),intent(in) :: nSnow(:)
+  real(rkind),intent(inout) :: flux_data(:,:)
   integer(i4b),value :: mLayerLiqFluxSoil,iLayerLiqFluxSoil
-  real(rkind) :: mLayerDepth(nSoil+maxSnowLayers+1,nGRU)
+  real(rkind) :: mLayerDepth(:,:)
   integer(i4b),value :: scalarSoilDrainage
-  real(rkind),intent(inout) :: dq_dHydStateAbove(0:nSoil,nGRU),dq_dHydStateBelow(0:nSoil,nGRU),dq_dHydStateLayerSurfVec(0:nSoil,nGRU),dPsiLiq_dPsi0(nSoil,nGRU)
+  real(rkind),intent(inout) :: dq_dHydStateAbove(0:,:),dq_dHydStateBelow(0:,:),dq_dHydStateLayerSurfVec(0:,:),dPsiLiq_dPsi0(:,:)
   integer(i4b) :: iGRU,iLayer
   iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
 
@@ -536,15 +559,16 @@ attributes(global) subroutine finalize_soilLiqFlx_kernel(nGRU,nSoil,numFluxData,
     dq_dHydStateAbove(iLayer,iGRU)   = dq_dHydStateAbove(iLayer,iGRU)  *dPsiLiq_dPsi0(iLayer,iGRU)
     dq_dHydStateBelow(iLayer-1,iGRU) = dq_dHydStateBelow(iLayer-1,iGRU)*dPsiLiq_dPsi0(iLayer,iGRU)
    end do
-   if(all(dq_dHydStateLayerSurfVec(:,iGRU)/=realMissing)) dq_dHydStateLayerSurfVec(1:nSoil,iGRU) = dq_dHydStateLayerSurfVec(1:nSoil,iGRU)*dPsiLiq_dPsi0(1:nSoil,iGRU)
+  if (ixBcUpper==prescribedHead) dq_dHydStateLayerSurfVec(1,iGRU) = dq_dHydStateLayerSurfVec(1,iGRU)*dPsiLiq_dPsi0(1,iGRU)
 
   end subroutine
 
-  attributes(global) subroutine zeroBaseflowFluxes_kernel(nGRU,nSoil,numFluxData,flux_data,scalarExfiltration,mLayerColumnOutflow,mLayerBaseflow)
-  integer(i4b),value :: nGRU,nSoil,numFluxData
-  real(rkind),intent(inout) :: flux_data(numFluxData,nGRU)
+  attributes(global) subroutine zeroBaseflowFluxes_kernel(nGRU,nSoil,flux_data,scalarExfiltration,mLayerColumnOutflow,mLayerBaseflow,scalarSoilBaseflow)
+  integer(i4b),value :: nGRU,nSoil
+  real(rkind),intent(inout) :: flux_data(:,:)
   integer(i4b),intent(in),value :: scalarExfiltration
   integer(i4b),intent(in),value :: mLayerColumnOutflow, mLayerBaseflow
+  integer(i4b),intent(in),value :: scalarSoilBaseflow
   integer(i4b) :: iGRU,iLayer
   iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
 
@@ -557,14 +581,15 @@ attributes(global) subroutine finalize_soilLiqFlx_kernel(nGRU,nSoil,numFluxData,
    ! variables needed for the numerical solution
    flux_data(mLayerBaseflow+iLayer-1,iGRU)      = 0._rkind  ! baseflow from each soil layer (m s-1)
    end do
+   flux_data(scalarSoilBaseflow,iGRU) = 0._rkind
 
   end subroutine
 
-  attributes(global) subroutine computeBaseflowRunoff_kernel(nGRU,numFluxData,nSoil,&
+  attributes(global) subroutine computeBaseflowRunoff_kernel(nGRU,nSoil,&
   flux_data,&
   scalarSoilBaseflow,mLayerBaseflow,scalarTotalRunoff,scalarSurfaceRunoff,scalarSoilDrainage)
-    integer(i4b),value :: nGRU, nSoil,numFluxData
-    real(rkind) :: flux_data(numFluxData,nGRU)
+    integer(i4b),value :: nGRU, nSoil
+    real(rkind) :: flux_data(:,:)
     integer(i4b),value :: scalarSoilBaseflow
     integer(i4b),value :: mLayerBaseflow
     integer(i4b),value :: scalarTotalRunoff, scalarSurfaceRunoff, scalarSoilDrainage
@@ -580,13 +605,13 @@ attributes(global) subroutine finalize_soilLiqFlx_kernel(nGRU,nSoil,numFluxData,
    flux_data(scalarTotalRunoff,iGRU)  = flux_data(scalarSurfaceRunoff,iGRU) + flux_data(scalarSoilDrainage,iGRU) + flux_data(scalarSoilBaseflow,iGRU)     ! total runoff
 end subroutine
 
-  attributes(global) subroutine finalize_bigAquifer_kernel(nGRU,numFluxData,ixAqWat,&
+  attributes(global) subroutine finalize_bigAquifer_kernel(nGRU,ixAqWat,&
   flux_data, &
   scalarTotalRunoff,scalarSurfaceRunoff,scalarAquiferBaseflow)
   use initialize_device,only:get_iGRU
-  integer(i4b),value :: nGRU,numFluxData
-  integer(i4b),intent(in) :: ixAqWat(nGRU)
-  real(rkind),intent(inout) :: flux_data(numFLuxData,nGRU)
+  integer(i4b),value :: nGRU
+  integer(i4b),intent(in) :: ixAqWat(:)
+  real(rkind),intent(inout) :: flux_data(:,:)
   integer(i4b),intent(in),value :: scalarTotalRunoff, scalarSurfaceRunoff, scalarAquiferBaseflow
   integer(i4b) :: iGRU
   iGRU = get_iGRU()
@@ -600,21 +625,21 @@ end subroutine
 
 end subroutine
 
-  attributes(global) subroutine finalize_vegLiqFlux_kernel(nGRU,numFluxData,ixVegHyd,&
+  attributes(global) subroutine finalize_vegLiqFlux_kernel(nGRU,ixVegHyd,&
   scalarThroughfallRain,scalarCanopyLiqDrainage,scalarThroughfallRainDeriv,&
   scalarCanopyLiqDrainageDeriv,flux_data,scalarCanopyNetLiqFlux,&
   scalarRainfall,scalarCanopyEvaporation,scalarCanopyLiqDeriv)
-  integer(i4b),value :: nGRU,numFluxData
-  integer(i4b),intent(in) :: ixVegHyd(nGRU)
+  integer(i4b),value :: nGRU
+  integer(i4b),intent(in) :: ixVegHyd(:)
   integer(i4b),intent(in),value :: scalarThroughfallRain
   integer(i4b),intent(in),value :: scalarCanopyLiqDrainage
-  real(rkind),intent(inout) :: scalarThroughfallRainDeriv(nGRU)
-  real(rkind),intent(inout) :: scalarCanopyLiqDrainageDeriv(nGRU)
-  real(rkind),intent(inout) :: flux_data(numFluxData,nGRU)
+  real(rkind),intent(inout) :: scalarThroughfallRainDeriv(:)
+  real(rkind),intent(inout) :: scalarCanopyLiqDrainageDeriv(:)
+  real(rkind),intent(inout) :: flux_data(:,:)
   integer(i4b),intent(in),value :: scalarCanopyNetLiqFlux
   integer(i4b),intent(in),value :: scalarRainfall
   integer(i4b),intent(in),value :: scalarCanopyEvaporation
-  real(rkind),intent(inout) :: scalarCanopyLiqDeriv(nGRU)
+  real(rkind),intent(inout) :: scalarCanopyLiqDeriv(:)
   integer(i4b) :: iGRU
   iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
    ! compute total runoff (overwrite previously calculated value before considering aquifer).
@@ -631,15 +656,15 @@ end subroutine
 end subroutine
 
 
-  attributes(global) subroutine zeroAquiferFluxes_kernel(nGRU,numFluxData,ixAqWat,&
+  attributes(global) subroutine zeroAquiferFluxes_kernel(nGRU,ixAqWat,&
   flux_data, &
   scalarAquiferTranspire,scalarAquiferRecharge,scalarAquiferBaseflow,dBaseflow_dAquifer)
   use initialize_device,only:get_iGRU
-  integer(i4b),value :: nGRU,numFluxData
-  integer(i4b),intent(in) :: ixAqWat(nGRU)
-  real(rkind),intent(inout) :: flux_data(numFluxData,nGRU)
+  integer(i4b),value :: nGRU
+  integer(i4b),intent(in) :: ixAqWat(:)
+  real(rkind),intent(inout) :: flux_data(:,:)
   integer(i4b),intent(in),value :: scalarAquiferTranspire, scalarAquiferRecharge, scalarAquiferBaseflow
-  real(rkind),intent(inout) :: dBaseflow_dAquifer(nGRU)
+  real(rkind),intent(inout) :: dBaseflow_dAquifer(:)
   integer(i4b) :: iGRU
   iGRU = get_iGRU()
    ! compute total runoff (overwrite previously calculated value before considering aquifer).
@@ -656,16 +681,16 @@ end subroutine
 
 end subroutine
 
-attributes(global) subroutine finalize_snowLiqFlx_kernel(nGRU,numFluxData,nSoil,maxSnowLayers,nSnow,&
+attributes(global) subroutine finalize_snowLiqFlx_kernel(nGRU,nSoil,maxSnowLayers,nSnow,&
 flux_data, &
   scalarRainPlusMelt,mLayerLiqFluxSnow,iLayerLiqFluxSnow,mLayerDepth,scalarSnowDrainage)
-  integer(i4b),value :: nGRU,numFluxData,nSoil,maxSnowLayers
-  integer(i4b) :: nSnow(nGRU)
-  real(rkind) :: flux_data(numFluxData,nGRU)
+  integer(i4b),value :: nGRU,nSoil,maxSnowLayers
+  integer(i4b) :: nSnow(:)
+  real(rkind) :: flux_data(:,:)
   integer(i4b),value :: scalarRainPlusMelt
   integer(i4b),value :: mLayerLiqFluxSnow
   integer(i4b),value :: iLayerLiqFluxSnow
-  real(rkind) :: mLayerDepth(nSoil+maxSnowLayers+1,nGRU)
+  real(rkind) :: mLayerDepth(:,:)
   integer(i4b),value :: scalarSnowDrainage
   integer(i4b) :: iGRU,iLayer
   iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
@@ -683,13 +708,13 @@ flux_data, &
    flux_data(scalarSnowDrainage,iGRU) = flux_data(iLayerLiqFluxSnow+nSnow(iGRU),iGRU)
   end subroutine
 
-  attributes(global) subroutine soilForcingNoSnow_kernel(nGRU,numFluxData,nSnow,&
+  attributes(global) subroutine soilForcingNoSnow_kernel(nGRU,nSnow,&
     scalarRainPlusMelt,scalarThroughfallRain,scalarCanopyLiqDrainage,drainageMeltPond,flux_data)
-    integer(i4b),value :: nGRU,numFluxData
-    integer(i4b) :: nSnow(nGRU)
-    real(rkind) :: drainageMeltPond(nGRU)
+    integer(i4b),value :: nGRU
+    integer(i4b) :: nSnow(:)
+    real(rkind) :: drainageMeltPond(:)
     integer(i4b),intent(in),value :: scalarCanopyLiqDrainage,scalarThroughfallRain,scalarRainPlusMelt
-    real(rkind),intent(in) :: flux_data(numFluxData,nGRU)
+    real(rkind),intent(in) :: flux_data(:,:)
 
     integer(i4b) :: iGRU
     iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
@@ -702,14 +727,14 @@ flux_data, &
     end if ! snow layers or not
   end subroutine
 
-attributes(global) subroutine finalize_ssdNrgFlux_kernel(nGRU,numFluxData,nSoil,maxSnowLayers,nLayers,&
+attributes(global) subroutine finalize_ssdNrgFlux_kernel(nGRU,nSoil,maxSnowLayers,nLayers,&
 flux_data, &
   mLayerNrgFlux_start,mLayerNrgFlux_end,iLayerNrgFlux_start,iLayerNrgFlux_end,mLayerDepth)
-  integer(i4b),value :: nGRU,numFluxData,nSoil,maxSnowLayers
-  integer(i4b),intent(in) :: nLayers(nGRU)
-  real(rkind) :: flux_data(numFluxData,nGRU)
+  integer(i4b),value :: nGRU,nSoil,maxSnowLayers
+  integer(i4b),intent(in) :: nLayers(:)
+  real(rkind) :: flux_data(:,:)
   integer(i4b),intent(in),value :: mLayerNrgFlux_start,mLayerNrgFlux_end,iLayerNrgFlux_start,iLayerNrgFlux_end
-  real(rkind) :: mLayerDepth(nSoil+maxSnowLayers+1,nGRU)
+  real(rkind) :: mLayerDepth(:,:)
   integer(i4b) :: iGRU,iLayer
   iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
 
@@ -727,8 +752,8 @@ attributes(global) subroutine initialize_vegNrgFlux_kernel(nGRU,&
   ixCasNrg, ixVegNrg, ixTopNrg, &
   dCanLiq_dTcanopy, dTheta_dTkCanopy,canopyDepth)
   integer(i4b),value :: nGRU
-  integer(i4b) :: ixCasNrg(nGRU), ixVegNrg(nGRU), ixTopNrg(nGRU)
-  real(rkind) :: dCanLiq_dTcanopy(nGRU), dTheta_dTkCanopy(nGRU), canopyDepth(nGRU)
+  integer(i4b) :: ixCasNrg(:), ixVegNrg(:), ixTopNrg(:)
+  real(rkind) :: dCanLiq_dTcanopy(:), dTheta_dTkCanopy(:), canopyDepth(:)
   integer(i4b) :: iGRU
   iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
 
@@ -740,7 +765,7 @@ attributes(global) subroutine initialize_vegNrgFlux_kernel(nGRU,&
   end subroutine
 
 
-  attributes(global) subroutine finalize_computFlux_kernel(nGRU,numFluxData,nSoil,maxSnowLayers,nLayers_,&
+  attributes(global) subroutine finalize_computFlux_kernel(nGRU,nSoil,maxSnowLayers,nLayers_,&
     ixCasNrg_,ixVegNrg_,ixVegHyd_,&
     flux_data,scalarCanairNetNrgFlux,scalarCanopyNetNrgFlux,scalarCanopyNetLiqFlux,canopyDepth_,&
     ixSnowSoilNrg_,mLayerNrgFlux_start, &
@@ -749,16 +774,16 @@ attributes(global) subroutine initialize_vegNrgFlux_kernel(nGRU,&
     mLayerLiqFluxSnow_start,mLayerLiqFLuxSoil_start,&
     scalarAquiferTranspire,scalarAquiferRecharge,scalarAquiferBaseflow)
     implicit none
-    integer(i4b),value :: nGRU,numFluxData,nSoil,maxSnowLayers
-    integer(i4b),intent(in) :: ixCasNrg_(nGRU), ixVegNrg_(nGRU), ixVegHyd_(nGRU)
-    integer(i4b),intent(in) :: nLayers_(nGRU)
-    real(rkind),intent(inout) :: flux_data(numFluxData,nGRU)
+    integer(i4b),value :: nGRU,nSoil,maxSnowLayers
+    integer(i4b),intent(in) :: ixCasNrg_(:), ixVegNrg_(:), ixVegHyd_(:)
+    integer(i4b),intent(in) :: nLayers_(:)
+    real(rkind),intent(inout) :: flux_data(:,:)
     integer(i4b),intent(in),value :: scalarCanairNetNrgFlux, scalarCanopyNetNrgFlux,scalarCanopyNetLiqFlux
-    real(rkind),intent(in) :: canopyDepth_(nGRU)
-    integer(i4b),intent(in) :: ixSnowSoilNrg_(nSoil+maxSnowLayers+1,nGRU)
+    real(rkind),intent(in) :: canopyDepth_(:)
+    integer(i4b),intent(in) :: ixSnowSoilNrg_(:,:)
     integer(i4b),value :: mLayerNrgFlux_start
-    real(rkind),intent(inout) :: fluxVec_(2*(nSoil+maxSnowLayers)+4,nGRU)
-    integer(i4b),intent(in) :: ixAqWat_(nGRU), ixSnowSoilHyd_(nSoil+maxSnowLayers+1,nGRU), layerType_(nSoil+maxSnowLayers+1,nGRU),nSnow_(nGRU)
+    real(rkind),intent(inout) :: fluxVec_(:,:)
+    integer(i4b),intent(in) :: ixAqWat_(:), ixSnowSoilHyd_(:,:), layerType_(:,:),nSnow_(:)
     integer(i4b),intent(in),value :: mLayerLiqFluxSnow_start, mLayerLiqFLuxSoil_start
     integer(i4b),intent(in),value :: scalarAquiferTranspire, scalarAquiferRecharge,scalarAquiferBaseflow
     integer(i4b) :: iGRU,iLayer
@@ -802,8 +827,7 @@ attributes(global) subroutine initialize_vegNrgFlux_kernel(nGRU,&
 subroutine soilCmpres(&
                       ! input:
                       dt,                                 & ! intent(in):  length of the time step (seconds)
-                      ixRichards,                         & ! intent(in):  choice of option for Richards' equation
-                      ixBeg,ixEnd,                        & ! intent(in):  start and end indices defining desired layers
+                      ixTop,ixBot,                        & ! intent(in):  top and bottom defining desired layers
                       mLayerMatricHead,                   & ! intent(in):  matric head at the start of the time step (m)
                       mLayerMatricHeadTrial,              & ! intent(in):  trial value of matric head (m)
                       mLayerVolFracLiqTrial,              & ! intent(in):  trial value for the volumetric liquid water content in each soil layer (-)
@@ -816,9 +840,8 @@ subroutine soilCmpres(&
                       err,message)                          ! intent(out): error code and error message
   implicit none
   ! input:
-  real(rkind),intent(in)         :: dt                        !  length of the time step (seconds)
-  integer(i4b),intent(in)        :: ixRichards                ! choice of option for Richards' equation
-  integer(i4b),intent(in)        :: ixBeg,ixEnd               ! start and end indices defining desired layers
+  real(rkind),intent(in)         :: dt                        ! length of the time step (seconds)
+  integer(i4b),intent(in)        :: ixTop,ixBot               ! top and bottom defining desired layers
   real(rkind),intent(in)         :: mLayerMatricHead(:)       ! matric head at the start of the time step (m)
   real(rkind),intent(in)         :: mLayerMatricHeadTrial(:)  ! trial value for matric head (m)
   real(rkind),intent(in)         :: mLayerVolFracLiqTrial(:)  ! trial value for volumetric fraction of liquid water (-)
@@ -835,27 +858,21 @@ subroutine soilCmpres(&
   ! --------------------------------------------------------------
   ! initialize error control
   err=0; message='soilCmpres/'
-  ! (only compute for the mixed form of Richards' equation)
-  if (ixRichards==mixdform) then
-    do iLayer=1,size(mLayerMatricHead)
-      if (iLayer>=ixBeg .and. iLayer<=ixEnd) then
+  do iLayer=1,size(mLayerMatricHead)
+    if (iLayer>=ixTop .and. iLayer<=ixBot) then
       ! compute the derivative for the compressibility term (m-1), no volume expansion for total water
       dCompress_dPsi(iLayer) = specificStorage*(mLayerVolFracLiqTrial(iLayer) + mLayerVolFracIceTrial(iLayer))/theta_sat(iLayer)
       ! compute the compressibility term (-) per second
       compress(iLayer) = (mLayerMatricHeadTrial(iLayer) - mLayerMatricHead(iLayer))*dCompress_dPsi(iLayer)/dt
-      end if
-    end do
-  else
-    compress(:)       = 0._rkind
-    dCompress_dPsi(:) = 0._rkind
-  end if
+    end if
+  end do
 end subroutine soilCmpres
 
 ! **********************************************************************************************************
 ! public subroutine soilCmpres: compute soil compressibility (-) and its derivative w.r.t matric head (m-1)
 ! **********************************************************************************************************
 
-attributes(global) subroutine soilCmpresPrime_kernel(nGRU,maxSnowLayers,ixRichards,&
+attributes(global) subroutine soilCmpresPrime_kernel(nGRU,maxSnowLayers,&
 nSoil,nSnow,nLayers,&
 mLayerMatricHeadPrime,mLayerVolFracLiqTrial,mLayerVolFracIceTrial,&
 specificStorage,theta_sat,&
@@ -863,24 +880,23 @@ mLayerCompress,dCompress_dPsi,&
 scalarSoilCompress,&
 mLayerDepth)
   integer(i4b),value,intent(in) :: nGRU,nSoil,maxSnowLayers
-  integer(i4b),intent(in) :: ixRichards
-  integer(i4b),intent(in) :: nSnow(nGRU),nLayers(nGRU)
-  real(rkind),intent(in) :: mLayerMatricHeadPrime(nSoil,nGRU)
-  real(rkind),intent(in) :: mLayerVolFracLiqTrial(nSoil+maxSnowLayers+1,nGRU)
-  real(rkind),intent(in) :: mLayerVolFracIceTrial(nSoil+maxSnowLayers+1,nGRU)
-  real(rkind),intent(in) :: specificStorage(nGRU)
-  real(rkind),intent(in) :: theta_sat(nSoil,nGRU)
-  real(rkind),intent(inout) :: mLayerCompress(nSoil,nGRU)
-  real(rkind),intent(inout) :: dCompress_dPsi(nSoil,nGRU)
-  real(rkind),intent(inout) :: scalarSoilCompress(nGRU)
-  real(rkind),intent(in) :: mLayerDepth(nSoil+maxSnowLayers+1,nGRU)
+  integer(i4b),intent(in) :: nSnow(:),nLayers(:)
+  real(rkind),intent(in) :: mLayerMatricHeadPrime(:,:)
+  real(rkind),intent(in) :: mLayerVolFracLiqTrial(:,:)
+  real(rkind),intent(in) :: mLayerVolFracIceTrial(:,:)
+  real(rkind),intent(in) :: specificStorage(:)
+  real(rkind),intent(in) :: theta_sat(:,:)
+  real(rkind),intent(inout) :: mLayerCompress(:,:)
+  real(rkind),intent(inout) :: dCompress_dPsi(:,:)
+  real(rkind),intent(inout) :: scalarSoilCompress(:)
+  real(rkind),intent(in) :: mLayerDepth(:,:)
   integer(i4b) :: err
     integer(i4b) :: iGRU
     iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
 
     if (iGRU .gt. nGRU) return
 
-    call soilCmpresPrime(ixRichards,1,nSoil,&
+    call soilCmpresPrime(1,nSoil,&
     mLayerMatricHeadPrime(1:nSoil,iGRU),&
     mLayerVolFracLiqTrial(nSnow(iGRU)+1:nLayers(iGRU),iGRU),&
                         mLayerVolFracIceTrial(nSnow(iGRU)+1:nLayers(iGRU),iGRU), & ! intent(in):    trial value for the volumetric ice content in each soil layer (-)
@@ -899,8 +915,7 @@ end subroutine
 
 attributes(device) subroutine soilCmpresPrime(&
                           ! input:
-                          ixRichards,                         & ! intent(in):  choice of option for Richards' equation
-                          ixBeg,ixEnd,                        & ! intent(in):  start and end indices defining desired layers
+                          ixTop,ixBot,                        & ! intent(in):  start and end indices defining desired layers
                           mLayerMatricHeadPrime,              & ! intent(in):  matric head at the start of the time step (m)
                           mLayerVolFracLiqTrial,              & ! intent(in):  trial value for the volumetric liquid water content in each soil layer (-)
                           mLayerVolFracIceTrial,              & ! intent(in):  trial value for the volumetric ice content in each soil layer (-)
@@ -913,8 +928,7 @@ attributes(device) subroutine soilCmpresPrime(&
   use initialize_device,only:get_iGRU
   implicit none
   ! input:
-  integer(i4b),intent(in)           :: ixRichards               ! choice of option for Richards' equation
-  integer(i4b),intent(in)           :: ixBeg,ixEnd              ! start and end indices defining desired layers
+  integer(i4b),intent(in)           :: ixTop,ixBot              ! start and end indices defining desired layers
   real(rkind),intent(in)            :: mLayerMatricHeadPrime(:) ! matric head at the start of the time step (m)
   real(rkind),intent(in)            :: mLayerVolFracLiqTrial(:) ! trial value for volumetric fraction of liquid water (-)
   real(rkind),intent(in)            :: mLayerVolFracIceTrial(:) ! trial value for volumetric fraction of ice (-)
@@ -931,20 +945,14 @@ attributes(device) subroutine soilCmpresPrime(&
   ! --------------------------------------------------------------
   ! initialize error control
   err=0
-  ! (only compute for the mixed form of Richards' equation)
-  if (ixRichards==mixdform) then
     do iLayer=1,size(mLayerMatricHeadPrime)
-      if (iLayer>=ixBeg .and. iLayer<=ixEnd) then
+      if (iLayer>=ixTop .and. iLayer<=ixBot) then
           ! compute the derivative for the compressibility term (m-1), no volume expansion for total water
           dCompress_dPsi(iLayer) = specificStorage_(iGRU)*(mLayerVolFracLiqTrial(iLayer) + mLayerVolFracIceTrial(iLayer))/theta_sat(iLayer)
           ! compute the compressibility term (-) instantaneously
           compress(iLayer) = mLayerMatricHeadPrime(iLayer) * dCompress_dPsi(iLayer)
       end if
     end do
-  else
-    compress(:)       = 0._rkind
-    dCompress_dPsi(:) = 0._rkind
-  end if
 end subroutine soilCmpresPrime
 
 end module computFlux_module

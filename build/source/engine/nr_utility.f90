@@ -1,5 +1,5 @@
 module nr_utility_module
-USE nrtype
+use nr_type
 ! contains functions that should really be part of the fortran standard, but are not
 implicit none
 INTERFACE arth

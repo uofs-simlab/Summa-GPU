@@ -21,7 +21,7 @@
 module updateVars_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! missing values
 USE globalData,only:integerMissing  ! missing integer
@@ -75,7 +75,7 @@ USE var_lookup,only:iLookINDEX            ! named variables for structure elemen
 
 ! provide access to routines to update states
 USE updatState_module,only:updateSnow     ! update snow states
-USE updatState_module,only:updateSoil     ! update soil states
+USE updatState_module,only:updatSoil     ! update soil states
 
 ! provide access to functions for the constitutive functions and derivatives
 USE snow_utils_module,only:fracliquid          ! compute the fraction of liquid water (snow)
@@ -86,10 +86,10 @@ USE soil_utils_module,only:matricHead          ! compute the matric head based o
 USE soil_utils_module,only:volFracLiq          ! compute volumetric fraction of liquid water
 USE soil_utils_module,only:crit_soilT          ! compute critical temperature below which ice exists
 USE soil_utils_module,only:liquidHead          ! compute the liquid water matric potential
-USE enthalpyTemp_module,only:T2enthTemp_cas    ! convert temperature to enthalpy for canopy air space
-USE enthalpyTemp_module,only:T2enthTemp_veg   ! convert temperature to enthalpy for vegetation
-USE enthalpyTemp_module,only:T2enthTemp_snow   ! convert temperature to enthalpy for snow
-USE enthalpyTemp_module,only:T2enthTemp_soil   ! convert temperature to enthalpy for soil 
+USE convertEnthalpyTemp_module,only:T2enthTemp_cas    ! convert temperature to enthalpy for canopy air space
+USE convertEnthalpyTemp_module,only:T2enthTemp_veg   ! convert temperature to enthalpy for vegetation
+USE convertEnthalpyTemp_module,only:T2enthTemp_snow   ! convert temperature to enthalpy for snow
+USE convertEnthalpyTemp_module,only:T2enthTemp_soil   ! convert temperature to enthalpy for soil 
 
 ! IEEE check
 USE, intrinsic :: ieee_arithmetic         ! check values (NaN, etc.)

@@ -19,11 +19,16 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module f2008funcs_module
-USE nrtype
+use nr_type
 implicit none
 private
 public::cloneStruc
 public::findIndex
+#ifdef _CUDA
+#define HDATTR attributes(host,device)
+#else
+#define HDATTR
+#endif
 
 ! define generic interface
 interface cloneStruc
@@ -35,7 +40,7 @@ contains
  ! ************************************************************************************************
  ! public function findIndex: find the first index within a vector
  ! ************************************************************************************************
- function findIndex(vector,desiredValue,missingValue)
+HDATTR function findIndex(vector,desiredValue,missingValue)
  ! finds the first index within a vector
  !  -- if the index does not exist, returns zero
  ! NOTE: workaround for (not-yet-implemented) f2008 intrinsic findloc

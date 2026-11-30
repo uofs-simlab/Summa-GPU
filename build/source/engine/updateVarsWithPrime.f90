@@ -21,7 +21,7 @@
 module updateVarsWithPrime_module
 
 ! data types
-USE nrtype
+use nr_type
 
 ! missing values
 USE globalData,only:integerMissing  ! missing integer
@@ -89,10 +89,10 @@ USE soil_utils_module,only:crit_soilT              ! compute critical temperatur
 USE soil_utilsAddPrime_module,only:liquidHeadPrime ! compute the liquid water matric potential
 USE soil_utilsAddPrime_module,only:d2Theta_dPsi2   ! second derivative in the soil water characteristic (soil)
 USE soil_utilsAddPrime_module,only:d2Theta_dTk2    ! second derivative in the freezing curve w.r.t. temperature (soil)
-USE enthalpyTemp_module,only:enthalpy2T_cas        ! compute canopy air space temperature from enthalpy
-USE enthalpyTemp_module,only:enthalpy2T_veg        ! compute canopy temperature from enthalpy and water content
-USE enthalpyTemp_module,only:enthalpy2T_snow       ! compute snow layer temperature from enthalpy and water content
-USE enthalpyTemp_module,only:enthalpy2T_soil       ! compute soil layer temperature from enthalpy and matric potential
+USE convertEnthalpyTemp_module,only:enthalpy2T_cas        ! compute canopy air space temperature from enthalpy
+USE convertEnthalpyTemp_module,only:enthalpy2T_veg        ! compute canopy temperature from enthalpy and water content
+USE convertEnthalpyTemp_module,only:enthalpy2T_snow       ! compute snow layer temperature from enthalpy and water content
+USE convertEnthalpyTemp_module,only:enthalpy2T_soil       ! compute soil layer temperature from enthalpy and matric potential
 
 ! IEEE checks
 USE, intrinsic :: ieee_arithmetic            ! check values (NaN, etc.)
@@ -163,11 +163,11 @@ subroutine updateVarsWithPrime(&
   logical(lgt)     ,intent(in)       :: use_lookup                      ! flag to use the lookup table for soil enthalpy, otherwise use hypergeometric function
   logical(lgt)     ,intent(in)       :: computJac                       ! flag if computing for Jacobian update
   logical(lgt)     ,intent(in)       :: do_adjustTemp                   ! flag to adjust temperature to account for the energy used in melt+freeze
-  type(mpar_data_device),intent(in)       :: mpar_data                       ! model parameters for a local HRU
-  type(indx_data_device),intent(in)       :: indx_data                       ! indices defining model states and layers
-  type(prog_data_device),intent(in)       :: prog_data                       ! prognostic variables for a local HRU
-  type(diag_data_device),intent(inout)    :: diag_data                       ! diagnostic variables for a local HRU
-  type(deriv_data_device),intent(inout)    :: deriv_data                      ! derivatives in model fluxes w.r.t. relevant state variables
+  type(var_dlength_device),intent(in)       :: mpar_data                       ! model parameters for a local HRU
+  type(var_ilength_device),intent(in)       :: indx_data                       ! indices defining model states and layers
+  type(var_dlength_device),intent(in)       :: prog_data                       ! prognostic variables for a local HRU
+  type(var_dlength_device),intent(inout)    :: diag_data                       ! diagnostic variables for a local HRU
+  type(var_dlength_device),intent(inout)    :: deriv_data                      ! derivatives in model fluxes w.r.t. relevant state variables
   type(zLookup_device)    ,intent(in)       :: lookup_data                     ! lookup tables
   ! input: enthalpy state variables  
   real(rkind),intent(in),device             :: scalarCanairEnthalpyTrial(:)       ! trial value for enthalpy of the canopy air space (J m-3)
@@ -247,68 +247,68 @@ subroutine updateVarsWithPrime(&
     deriv2 => lookup_data%deriv2, &
     psiLiq_int => lookup_data%psiLiq_int, &
     ! number of model layers, and layer type
-    nSnow                   => indx_data%nSnow                    ,& ! intent(in):  [i4b]    total number of snow layers
-    nSoil                   => indx_data%nSoil                    ,& ! intent(in):  [i4b]    total number of soil layers
-    nLayers                 => indx_data%nLayers                  ,& ! intent(in):  [i4b]    total number of snow and soil layers
-    mLayerDepth             => prog_data%mLayerDepth                  ,& ! intent(in):  [dp(:)]  depth of each layer in the snow-soil sub-domain (m)
+    nSnow                   => indx_data%var(iLookINDEX%nSnow)%dat(1,:)                    ,& ! intent(in):  [i4b]    total number of snow layers
+    nSoil                   => indx_data%var(iLookINDEX%nSoil)%dat(1,:)                    ,& ! intent(in):  [i4b]    total number of soil layers
+    nLayers                 => indx_data%var(iLookINDEX%nLayers)%dat(1,:)                  ,& ! intent(in):  [i4b]    total number of snow and soil layers
+    mLayerDepth             => prog_data%var(iLookPROG%mLayerDepth)%dat                  ,& ! intent(in):  [dp(:)]  depth of each layer in the snow-soil sub-domain (m)
     ! indices defining model states and layers
-    ixVegNrg                => indx_data%ixVegNrg                 ,& ! intent(in):  [i4b]    index of canopy energy state variable
+    ixVegNrg                => indx_data%var(iLookINDEX%ixVegNrg)%dat(1,:)                 ,& ! intent(in):  [i4b]    index of canopy energy state variable
     ! indices in the full vector for specific domains
-    ixNrgCanair             => indx_data%ixNrgCanair                 ,& ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in canopy air space domain
-    ixNrgCanopy             => indx_data%ixNrgCanopy                 ,& ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in the canopy domain
-    ixHydCanopy             => indx_data%ixHydCanopy                 ,& ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for hydrology states in the canopy domain
-    ixNrgLayer              => indx_data%ixNrgLayer                  ,& ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in the snow+soil domain
-    ixHydLayer              => indx_data%ixHydLayer                  ,& ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for hydrology states in the snow+soil domain
+    ixNrgCanair             => indx_data%var(iLookINDEX%ixNrgCanair)%dat(1,:)                 ,& ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in canopy air space domain
+    ixNrgCanopy             => indx_data%var(iLookINDEX%ixNrgCanopy)%dat(1,:)                 ,& ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in the canopy domain
+    ixHydCanopy             => indx_data%var(iLookINDEX%ixHydCanopy)%dat(1,:)                 ,& ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for hydrology states in the canopy domain
+    ixNrgLayer              => indx_data%var(iLookINDEX%ixNrgLayer)%dat                  ,& ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in the snow+soil domain
+    ixHydLayer              => indx_data%var(iLookINDEX%ixHydLayer)%dat                  ,& ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for hydrology states in the snow+soil domain
     ! mapping between the full state vector and the state subset  
     ! ixMapFull2Subset        => indx_data%ixMapFull2Subset            ,& ! intent(in):  [i4b(:)] list of indices in the state subset for each state in the full state vector
     ! ixMapSubset2Full        => indx_data%ixMapSubset2Full            ,& ! intent(in):  [i4b(:)] [state subset] list of indices of the full state vector in the state subset
     ! type of domain, type of state variable, and index of control volume within domain
-    ixDomainType_subset     => indx_data%ixDomainType         ,& ! intent(in):  [i4b(:)] [state subset] id of domain for desired model state variables
-    ixControlVolume         => indx_data%ixControlVolume             ,& ! intent(in):  [i4b(:)] index of the control volume for different domains (veg, snow, soil)
-    ixStateType             => indx_data%ixStateType                 ,& ! intent(in):  [i4b(:)] indices defining the type of the state (iname_nrgLayer...)
+    ixDomainType_subset     => indx_data%var(iLookINDEX%ixDomainType)%dat         ,& ! intent(in):  [i4b(:)] [state subset] id of domain for desired model state variables
+    ixControlVolume         => indx_data%var(iLookINDEX%ixControlVolume)%dat             ,& ! intent(in):  [i4b(:)] index of the control volume for different domains (veg, snow, soil)
+    ixStateType             => indx_data%var(iLookINDEX%ixStateType)%dat                 ,& ! intent(in):  [i4b(:)] indices defining the type of the state (iname_nrgLayer...)
     ! snow parameters
-    snowfrz_scale           => mpar_data%snowfrz_scale_            ,& ! intent(in):  [dp    ] scaling parameter for the snow freezing curve (K-1)
+    snowfrz_scale           => mpar_data%var(iLookPARAM%snowfrz_scale)%dat(1,:)            ,& ! intent(in):  [dp    ] scaling parameter for the snow freezing curve (K-1)
     ! depth-varying model parameters
-    soil_dens_intr          => mpar_data%soil_dens_intr_              ,& ! intent(in):  [dp(:)]  intrinsic soil density (kg m-3)
-    vGn_m                   => diag_data%scalarVGn_m                  ,& ! intent(in):  [dp(:)]  van Genutchen "m" parameter (-)
-    vGn_n                   => mpar_data%vGn_n_                       ,& ! intent(in):  [dp(:)]  van Genutchen "n" parameter (-)
-    vGn_alpha               => mpar_data%vGn_alpha_                   ,& ! intent(in):  [dp(:)]  van Genutchen "alpha" parameter (m-1)
-    theta_sat               => mpar_data%theta_sat_                   ,& ! intent(in):  [dp(:)]  soil porosity (-)
-    theta_res               => mpar_data%theta_res_                   ,& ! intent(in):  [dp(:)]  soil residual volumetric water content (-)
+    soil_dens_intr          => mpar_data%var(iLookPARAM%soil_dens_intr)%dat              ,& ! intent(in):  [dp(:)]  intrinsic soil density (kg m-3)
+    vGn_m                   => diag_data%var(iLookDIAG%scalarVGn_m)%dat                  ,& ! intent(in):  [dp(:)]  van Genutchen "m" parameter (-)
+    vGn_n                   => mpar_data%var(iLookPARAM%vGn_n)%dat                       ,& ! intent(in):  [dp(:)]  van Genutchen "n" parameter (-)
+    vGn_alpha               => mpar_data%var(iLookPARAM%vGn_alpha)%dat                   ,& ! intent(in):  [dp(:)]  van Genutchen "alpha" parameter (m-1)
+    theta_sat               => mpar_data%var(iLookPARAM%theta_sat)%dat                   ,& ! intent(in):  [dp(:)]  soil porosity (-)
+    theta_res               => mpar_data%var(iLookPARAM%theta_res)%dat                   ,& ! intent(in):  [dp(:)]  soil residual volumetric water content (-)
     ! model diagnostic variables (heat capacity, enthalpy)
-    specificHeatVeg         => mpar_data%specificHeatVeg_          ,& ! intent(in):  [dp   ]  specific heat of vegetation (J kg-1 K-1)
-    maxMassVegetation       => mpar_data%maxMassVegetation_        ,& ! intent(in):  [dp   ]  maximum mass of vegetation (kg m-2)
-    canopyDepth             => diag_data%scalarCanopyDepth         ,& ! intent(in):  [dp   ]  canopy depth (m)
-    scalarBulkVolHeatCapVeg => diag_data%scalarBulkVolHeatCapVeg   ,& ! intent(in):  [dp   ]  volumetric heat capacity of the vegetation (J m-3 K-1)
-    mLayerVolHtCapBulk      => diag_data%mLayerVolHtCapBulk           ,& ! intent(in):  [dp(:)]  volumetric heat capacity in each layer (J m-3 K-1)
+    specificHeatVeg         => mpar_data%var(iLookPARAM%specificHeatVeg)%dat(1,:)          ,& ! intent(in):  [dp   ]  specific heat of vegetation (J kg-1 K-1)
+    maxMassVegetation       => mpar_data%var(iLookPARAM%maxMassVegetation)%dat(1,:)        ,& ! intent(in):  [dp   ]  maximum mass of vegetation (kg m-2)
+    canopyDepth             => diag_data%var(iLookDIAG%scalarCanopyDepth)%dat(1,:)         ,& ! intent(in):  [dp   ]  canopy depth (m)
+    scalarBulkVolHeatCapVeg => diag_data%var(iLookDIAG%scalarBulkVolHeatCapVeg)%dat(1,:)   ,& ! intent(in):  [dp   ]  volumetric heat capacity of the vegetation (J m-3 K-1)
+    mLayerVolHtCapBulk      => diag_data%var(iLookDIAG%mLayerVolHtCapBulk)%dat           ,& ! intent(in):  [dp(:)]  volumetric heat capacity in each layer (J m-3 K-1)
     ! model diagnostic variables (fraction of liquid water)
-    scalarFracLiqVeg        => diag_data%scalarFracLiqVeg          ,& ! intent(out): [dp]     fraction of liquid water on vegetation (-)
-    mLayerFracLiqSnow       => diag_data%mLayerFracLiqSnow            ,& ! intent(out): [dp(:)]  fraction of liquid water in each snow layer (-)
+    scalarFracLiqVeg        => diag_data%var(iLookDIAG%scalarFracLiqVeg)%dat(1,:)          ,& ! intent(out): [dp]     fraction of liquid water on vegetation (-)
+    mLayerFracLiqSnow       => diag_data%var(iLookDIAG%mLayerFracLiqSnow)%dat            ,& ! intent(out): [dp(:)]  fraction of liquid water in each snow layer (-)
     ! model states from a previous solution
-    scalarCanopyTemp        => prog_data%scalarCanopyTemp          ,& ! intent(in):  [dp]     temperature of the vegetation canopy (K)
-    mLayerTemp              => prog_data%mLayerTemp                   ,& ! intent(in):  [dp(:)]  temperature of each snow/soil layer (K)
+    scalarCanopyTemp        => prog_data%var(iLookPROG%scalarCanopyTemp)%dat(1,:)          ,& ! intent(in):  [dp]     temperature of the vegetation canopy (K)
+    mLayerTemp              => prog_data%var(iLookPROG%mLayerTemp)%dat                   ,& ! intent(in):  [dp(:)]  temperature of each snow/soil layer (K)
     ! model diagnostic variables from a previous solution
-    scalarCanopyIce         => prog_data%scalarCanopyIce           ,& ! intent(in):  [dp(:)]  mass of ice on the vegetation canopy (kg m-2)
-    mLayerVolFracIce        => prog_data%mLayerVolFracIce             ,& ! intent(in):  [dp(:)]  volumetric fraction of ice (-)
+    scalarCanopyIce         => prog_data%var(iLookPROG%scalarCanopyIce)%dat(1,:)           ,& ! intent(in):  [dp(:)]  mass of ice on the vegetation canopy (kg m-2)
+    mLayerVolFracIce        => prog_data%var(iLookPROG%mLayerVolFracIce)%dat             ,& ! intent(in):  [dp(:)]  volumetric fraction of ice (-)
     ! derivatives
-    dVolTot_dPsi0           => deriv_data%dVolTot_dPsi0_m              ,& ! intent(out): [dp(:)]  derivative in total water content w.r.t. total water matric potential
-    dPsiLiq_dPsi0           => deriv_data%dPsiLiq_dPsi0_m              ,& ! intent(out): [dp(:)]  derivative in liquid water matric pot w.r.t. the total water matric pot (-)
-    dPsiLiq_dTemp           => deriv_data%dPsiLiq_dTemp_m              ,& ! intent(out): [dp(:)]  derivative in the liquid water matric potential w.r.t. temperature
-    mLayerdTheta_dTk        => deriv_data%mLayerdTheta_dTk_m           ,& ! intent(out): [dp(:)]  derivative of volumetric liquid water content w.r.t. temperature
-    dTheta_dTkCanopy        => deriv_data%dTheta_dTkCanopy        ,& ! intent(out): [dp]     derivative of volumetric liquid water content w.r.t. temperature
-    dFracLiqWat_dTk        => deriv_data%dFracLiqWat_dTk_m             ,& ! intent(out): [dp(:)]  derivative in fraction of liquid water w.r.t. temperature
-    dFracLiqVeg_dTkCanopy   => deriv_data%dFracLiqVeg_dTkCanopy   ,& ! intent(out): [dp   ]  derivative in fraction of (throughfall + drainage) w.r.t. temperature
+    dVolTot_dPsi0           => deriv_data%var(iLookDERIV%dVolTot_dPsi0)%dat              ,& ! intent(out): [dp(:)]  derivative in total water content w.r.t. total water matric potential
+    dPsiLiq_dPsi0           => deriv_data%var(iLookDERIV%dPsiLiq_dPsi0)%dat              ,& ! intent(out): [dp(:)]  derivative in liquid water matric pot w.r.t. the total water matric pot (-)
+    dPsiLiq_dTemp           => deriv_data%var(iLookDERIV%dPsiLiq_dTemp)%dat              ,& ! intent(out): [dp(:)]  derivative in the liquid water matric potential w.r.t. temperature
+    mLayerdTheta_dTk        => deriv_data%var(iLookDERIV%mLayerdTheta_dTk)%dat           ,& ! intent(out): [dp(:)]  derivative of volumetric liquid water content w.r.t. temperature
+    dTheta_dTkCanopy        => deriv_data%var(iLookDERIV%dTheta_dTkCanopy)%dat(1,:)        ,& ! intent(out): [dp]     derivative of volumetric liquid water content w.r.t. temperature
+    dFracLiqWat_dTk        => deriv_data%var(iLookDERIV%dFracLiqWat_dTk)%dat             ,& ! intent(out): [dp(:)]  derivative in fraction of liquid water w.r.t. temperature
+    dFracLiqVeg_dTkCanopy   => deriv_data%var(iLookDERIV%dFracLiqVeg_dTkCanopy)%dat(1,:)   ,& ! intent(out): [dp   ]  derivative in fraction of (throughfall + drainage) w.r.t. temperature
     ! derivatives inside solver for Jacobian only
-    d2VolTot_dPsi02         => deriv_data%d2VolTot_dPsi02_m            ,& ! intent(out): [dp(:)]  second derivative in total water content w.r.t. total water matric potential
-    mLayerd2Theta_dTk2      => deriv_data%mLayerd2Theta_dTk2_m         ,& ! intent(out): [dp(:)]  second derivative of volumetric liquid water content w.r.t. temperature
-    d2Theta_dTkCanopy2      => deriv_data%d2Theta_dTkCanopy2      ,& ! intent(out): [dp   ]  second derivative of volumetric liquid water content w.r.t. temperature
+    d2VolTot_dPsi02         => deriv_data%var(iLookDERIV%d2VolTot_dPsi02)%dat            ,& ! intent(out): [dp(:)]  second derivative in total water content w.r.t. total water matric potential
+    mLayerd2Theta_dTk2      => deriv_data%var(iLookDERIV%mLayerd2Theta_dTk2)%dat         ,& ! intent(out): [dp(:)]  second derivative of volumetric liquid water content w.r.t. temperature
+    d2Theta_dTkCanopy2      => deriv_data%var(iLookDERIV%d2Theta_dTkCanopy2)%dat(1,:)      ,& ! intent(out): [dp   ]  second derivative of volumetric liquid water content w.r.t. temperature
     ! derivatives of temperature if enthalpy is the state variable
-    dCanairTemp_dEnthalpy     => deriv_data%dCanairTemp_dEnthalpy ,& ! intent(out): [dp]     derivative of canopy air temperature w.r.t. enthalpy
-    dCanopyTemp_dEnthalpy     => deriv_data%dCanopyTemp_dEnthalpy ,& ! intent(out): [dp]     derivative of canopy temperature w.r.t. enthalpy 
-    dTemp_dEnthalpy           => deriv_data%dTemp_dEnthalpy_m          ,& ! intent(out): [dp(:)]  derivative of temperature w.r.t. enthalpy
-    dCanopyTemp_dCanWat       => deriv_data%dCanopyTemp_dCanWat   ,& ! intent(out): [dp]     derivative of canopy temperature w.r.t. volumetric water content
-    dTemp_dTheta              => deriv_data%dTemp_dTheta_m             ,& ! intent(out): [dp(:)]  derivative of temperature w.r.t. volumetric water content
-    dTemp_dPsi0               => deriv_data%dTemp_dPsi0_m               & ! intent(out): [dp(:)]  derivative of temperature w.r.t. total water matric potential
+    dCanairTemp_dEnthalpy     => deriv_data%var(iLookDERIV%dCanairTemp_dEnthalpy)%dat(1,:) ,& ! intent(out): [dp]     derivative of canopy air temperature w.r.t. enthalpy
+    dCanopyTemp_dEnthalpy     => deriv_data%var(iLookDERIV%dCanopyTemp_dEnthalpy)%dat(1,:) ,& ! intent(out): [dp]     derivative of canopy temperature w.r.t. enthalpy 
+    dTemp_dEnthalpy           => deriv_data%var(iLookDERIV%dTemp_dEnthalpy)%dat          ,& ! intent(out): [dp(:)]  derivative of temperature w.r.t. enthalpy
+    dCanopyTemp_dCanWat       => deriv_data%var(iLookDERIV%dCanopyTemp_dCanWat)%dat(1,:)   ,& ! intent(out): [dp]     derivative of canopy temperature w.r.t. volumetric water content
+    dTemp_dTheta              => deriv_data%var(iLookDERIV%dTemp_dTheta)%dat             ,& ! intent(out): [dp(:)]  derivative of temperature w.r.t. volumetric water content
+    dTemp_dPsi0               => deriv_data%var(iLookDERIV%dTemp_dPsi0)%dat               & ! intent(out): [dp(:)]  derivative of temperature w.r.t. total water matric potential
     ) ! association with variables in the data structures
 
     ! --------------------------------------------------------------------------------------------------------------------------------
@@ -399,14 +399,14 @@ attributes(global) subroutine updateVarsWithPrime_kernel_cas(nGRU, computJac, sc
   use initialize_device,only:get_iGRU
   integer(i4b),intent(in),value :: nGRU
   logical(lgt),intent(in),value :: computJac
-  real(rkind),intent(in)             :: scalarCanairEnthalpyTrial(nGRU)       ! trial value for enthalpy of the canopy air space (J m-3)
+  real(rkind),intent(in)             :: scalarCanairEnthalpyTrial(:)       ! trial value for enthalpy of the canopy air space (J m-3)
   ! output: variables for the vegetation canopy
-  real(rkind),intent(inout)          :: scalarCanairTempTrial(nGRU)           ! trial value of canopy air space temperature (K)
+  real(rkind),intent(inout)          :: scalarCanairTempTrial(:)           ! trial value of canopy air space temperature (K)
   ! indices defining model states and layers
   ! indices in the full vector for specific domains
-  integer(i4b),intent(in) :: ixNrgCanair(nGRU)              ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in canopy air space domain
+  integer(i4b),intent(in) :: ixNrgCanair(:)              ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in canopy air space domain
   ! derivatives of temperature if enthalpy is the state variable
-  real(rkind),intent(inout) :: dCanairTemp_dEnthalpy(nGRU)      ! intent(out): [dp]     derivative of canopy air temperature w.r.t. enthalpy
+  real(rkind),intent(inout) :: dCanairTemp_dEnthalpy(:)      ! intent(out): [dp]     derivative of canopy air temperature w.r.t. enthalpy
 
   integer(i4b) :: iGRU
   iGRU = get_iGRU()
@@ -433,38 +433,38 @@ dCanopyTemp_dEnthalpy, dCanopyTemp_dCanWat)
   integer(i4b),intent(in),value :: nGRU
   logical(lgt),intent(in),value :: computJac
       ! input: enthalpy state variables  
-  real(rkind),intent(in)             :: scalarCanopyEnthalpyTrial(nGRU)       ! trial value for enthalpy of the vegetation canopy (J m-3)
+  real(rkind),intent(in)             :: scalarCanopyEnthalpyTrial(:)       ! trial value for enthalpy of the vegetation canopy (J m-3)
   ! output: variables for the vegetation canopy
-  real(rkind),intent(inout)          :: scalarCanopyTempTrial(nGRU)           ! trial value of canopy temperature (K)
-  real(rkind),intent(inout)          :: scalarCanopyWatTrial(nGRU)            ! trial value of canopy total water (kg m-2)
-  real(rkind),intent(inout)          :: scalarCanopyLiqTrial(nGRU)            ! trial value of canopy liquid water (kg m-2)
-  real(rkind),intent(inout)          :: scalarCanopyIceTrial(nGRU)            ! trial value of canopy ice content (kg m-2)
-  real(rkind),intent(inout)          :: scalarCanopyTempPrime(nGRU)           ! trial value of time derivative canopy temperature (K)
-  real(rkind),intent(inout)          :: scalarCanopyWatPrime(nGRU)            ! trial value of time derivative canopy total water (kg m-2)
-  real(rkind),intent(inout)          :: scalarCanopyLiqPrime(nGRU)            ! trial value of time derivative canopy liquid water (kg m-2)
-  real(rkind),intent(inout)          :: scalarCanopyIcePrime(nGRU)            ! trial value of time derivative canopy ice content (kg m-2)
+  real(rkind),intent(inout)          :: scalarCanopyTempTrial(:)           ! trial value of canopy temperature (K)
+  real(rkind),intent(inout)          :: scalarCanopyWatTrial(:)            ! trial value of canopy total water (kg m-2)
+  real(rkind),intent(inout)          :: scalarCanopyLiqTrial(:)            ! trial value of canopy liquid water (kg m-2)
+  real(rkind),intent(inout)          :: scalarCanopyIceTrial(:)            ! trial value of canopy ice content (kg m-2)
+  real(rkind),intent(inout)          :: scalarCanopyTempPrime(:)           ! trial value of time derivative canopy temperature (K)
+  real(rkind),intent(inout)          :: scalarCanopyWatPrime(:)            ! trial value of time derivative canopy total water (kg m-2)
+  real(rkind),intent(inout)          :: scalarCanopyLiqPrime(:)            ! trial value of time derivative canopy liquid water (kg m-2)
+  real(rkind),intent(inout)          :: scalarCanopyIcePrime(:)            ! trial value of time derivative canopy ice content (kg m-2)
 
     ! indices defining model states and layers
     ! indices in the full vector for specific domains
-    integer(i4b),intent(in) :: ixNrgCanopy(nGRU)              ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in the canopy domain
+    integer(i4b),intent(in) :: ixNrgCanopy(:)              ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in the canopy domain
     ! snow parameters
-    real(rkind),intent(in) :: snowfrz_scale(nGRU)            ! intent(in):  [dp    ] scaling parameter for the snow freezing curve (K-1)
+    real(rkind),intent(in) :: snowfrz_scale(:)            ! intent(in):  [dp    ] scaling parameter for the snow freezing curve (K-1)
     ! model diagnostic variables (heat capacity, enthalpy)
-    real(rkind),intent(in) :: specificHeatVeg(nGRU)          ! intent(in):  [dp   ]  specific heat of vegetation (J kg-1 K-1)
-    real(rkind),intent(in) :: maxMassVegetation(nGRU)        ! intent(in):  [dp   ]  maximum mass of vegetation (kg m-2)
-    real(rkind),intent(in) :: canopyDepth(nGRU)              ! intent(in):  [dp   ]  canopy depth (m)
+    real(rkind),intent(in) :: specificHeatVeg(:)          ! intent(in):  [dp   ]  specific heat of vegetation (J kg-1 K-1)
+    real(rkind),intent(in) :: maxMassVegetation(:)        ! intent(in):  [dp   ]  maximum mass of vegetation (kg m-2)
+    real(rkind),intent(in) :: canopyDepth(:)              ! intent(in):  [dp   ]  canopy depth (m)
     ! model diagnostic variables (fraction of liquid water)
-    real(rkind),intent(inout) :: scalarFracLiqVeg(nGRU)         ! intent(out): [dp]     fraction of liquid water on vegetation (-)
+    real(rkind),intent(inout) :: scalarFracLiqVeg(:)         ! intent(out): [dp]     fraction of liquid water on vegetation (-)
     ! model states from a previous solution
-    real(rkind),intent(in) :: scalarCanopyTemp(nGRU)         ! intent(in):  [dp]     temperature of the vegetation canopy (K)
+    real(rkind),intent(in) :: scalarCanopyTemp(:)         ! intent(in):  [dp]     temperature of the vegetation canopy (K)
     ! derivatives
-    real(rkind),intent(inout) :: dTheta_dTkCanopy(nGRU)        ! intent(out): [dp]     derivative of volumetric liquid water content w.r.t. temperature
-    real(rkind),intent(inout) :: dFracLiqVeg_dTkCanopy(nGRU)   ! intent(out): [dp   ]  derivative in fraction of (throughfall + drainage) w.r.t. temperature
+    real(rkind),intent(inout) :: dTheta_dTkCanopy(:)        ! intent(out): [dp]     derivative of volumetric liquid water content w.r.t. temperature
+    real(rkind),intent(inout) :: dFracLiqVeg_dTkCanopy(:)   ! intent(out): [dp   ]  derivative in fraction of (throughfall + drainage) w.r.t. temperature
     ! derivatives inside solver for Jacobian only
-    real(rkind),intent(inout) :: d2Theta_dTkCanopy2(nGRU)       ! intent(out): [dp   ]  second derivative of volumetric liquid water content w.r.t. temperature
+    real(rkind),intent(inout) :: d2Theta_dTkCanopy2(:)       ! intent(out): [dp   ]  second derivative of volumetric liquid water content w.r.t. temperature
     ! derivatives of temperature if enthalpy is the state variable
-    real(rkind),intent(inout) :: dCanopyTemp_dEnthalpy(nGRU)      ! intent(out): [dp]     derivative of canopy temperature w.r.t. enthalpy 
-    real(rkind),intent(inout) :: dCanopyTemp_dCanWat(nGRU)        ! intent(out): [dp]     derivative of canopy temperature w.r.t. volumetric water content
+    real(rkind),intent(inout) :: dCanopyTemp_dEnthalpy(:)      ! intent(out): [dp]     derivative of canopy temperature w.r.t. enthalpy 
+    real(rkind),intent(inout) :: dCanopyTemp_dCanWat(:)        ! intent(out): [dp]     derivative of canopy temperature w.r.t. volumetric water content
 
     integer(i4b) :: iGRU
   iGRU = get_iGRU()
@@ -486,7 +486,7 @@ end subroutine
 
 
 attributes(global) subroutine updateVarsWithPrime_kernel(nGRU,maxSnowLayers,nLook,&
-nSnow,nSoil,nLayers,&
+nSnow,nSoil_,nLayers,&
 use_lookup,computJac,temperature,psiLiq_int,deriv2,&
   mLayerEnthalpyTrial,&
   ! scalarCanopyTempTrial,scalarCanopyWatTrial,scalarCanopyLiqTrial,scalarCanopyIceTrial,&
@@ -507,92 +507,92 @@ use_lookup,computJac,temperature,psiLiq_int,deriv2,&
   dTemp_dEnthalpy,&
   dTemp_dTheta,dTemp_dPsi0)
   integer(i4b),intent(in),value :: nGRU,maxSnowLayers,nLook
-  integer(i4b),intent(in) :: nSnow(nGRU),nLayers(nGRU)
-  integer(i4b),value :: nSoil
+  integer(i4b),intent(in) :: nSnow(:),nLayers(:)
+  integer(i4b),intent(in) :: nSoil_(:)
       ! input
   logical(lgt)     ,intent(in),value       :: use_lookup                      ! flag to use the lookup table for soil enthalpy, otherwise use hypergeometric function
   logical(lgt)     ,intent(in),value       :: computJac                       ! flag if computing for Jacobian update
     ! type(zLookup)    ,intent(in)       :: lookup_data                     ! lookup tables
-  real(rkind),intent(in) :: temperature(nLook,nSoil,nGRU), psiLiq_int(nLook,nSoil,nGRU), deriv2(nLook,nSoil,nGRU)
+  real(rkind),intent(in) :: temperature(:,:,:), psiLiq_int(:,:,:), deriv2(:,:,:)
 
     ! input: enthalpy state variables  
-  ! real(rkind),intent(in)             :: scalarCanairEnthalpyTrial(nGRU)       ! trial value for enthalpy of the canopy air space (J m-3)
-  ! real(rkind),intent(in)             :: scalarCanopyEnthalpyTrial(nGRU)       ! trial value for enthalpy of the vegetation canopy (J m-3)
-  real(rkind),intent(in)             :: mLayerEnthalpyTrial(nSoil+maxSnowLayers+1,nGRU)          ! trial vector of enthalpy of each snow+soil layer (J m-3)                      
+  ! real(rkind),intent(in)             :: scalarCanairEnthalpyTrial(:)       ! trial value for enthalpy of the canopy air space (J m-3)
+  ! real(rkind),intent(in)             :: scalarCanopyEnthalpyTrial(:)       ! trial value for enthalpy of the vegetation canopy (J m-3)
+  real(rkind),intent(in)             :: mLayerEnthalpyTrial(:,:)          ! trial vector of enthalpy of each snow+soil layer (J m-3)                      
   ! output: variables for the vegetation canopy
-  ! real(rkind),intent(inout)          :: scalarCanairTempTrial(nGRU)           ! trial value of canopy air space temperature (K)
-  ! real(rkind),intent(inout)          :: scalarCanopyTempTrial(nGRU)           ! trial value of canopy temperature (K)
-  ! real(rkind),intent(inout)          :: scalarCanopyWatTrial(nGRU)            ! trial value of canopy total water (kg m-2)
-  ! real(rkind),intent(inout)          :: scalarCanopyLiqTrial(nGRU)            ! trial value of canopy liquid water (kg m-2)
-  ! real(rkind),intent(inout)          :: scalarCanopyIceTrial(nGRU)            ! trial value of canopy ice content (kg m-2)
-  ! real(rkind),intent(inout)          :: scalarCanopyTempPrime(nGRU)           ! trial value of time derivative canopy temperature (K)
-  ! real(rkind),intent(inout)          :: scalarCanopyWatPrime(nGRU)            ! trial value of time derivative canopy total water (kg m-2)
-  ! real(rkind),intent(inout)          :: scalarCanopyLiqPrime(nGRU)            ! trial value of time derivative canopy liquid water (kg m-2)
-  ! real(rkind),intent(inout)          :: scalarCanopyIcePrime(nGRU)            ! trial value of time derivative canopy ice content (kg m-2)
+  ! real(rkind),intent(inout)          :: scalarCanairTempTrial(:)           ! trial value of canopy air space temperature (K)
+  ! real(rkind),intent(inout)          :: scalarCanopyTempTrial(:)           ! trial value of canopy temperature (K)
+  ! real(rkind),intent(inout)          :: scalarCanopyWatTrial(:)            ! trial value of canopy total water (kg m-2)
+  ! real(rkind),intent(inout)          :: scalarCanopyLiqTrial(:)            ! trial value of canopy liquid water (kg m-2)
+  ! real(rkind),intent(inout)          :: scalarCanopyIceTrial(:)         ! trial value of canopy ice content (kg m-2)
+  ! real(rkind),intent(inout)          :: scalarCanopyTempPrime(:)           ! trial value of time derivative canopy temperature (K)
+  ! real(rkind),intent(inout)          :: scalarCanopyWatPrime(:)            ! trial value of time derivative canopy total water (kg m-2)
+  ! real(rkind),intent(inout)          :: scalarCanopyLiqPrime(:)            ! trial value of time derivative canopy liquid water (kg m-2)
+  ! real(rkind),intent(inout)          :: scalarCanopyIcePrime(:)            ! trial value of time derivative canopy ice content (kg m-2)
   ! output: variables for the snow-soil domain
-  real(rkind),intent(inout),device          :: mLayerTempTrial(nSoil+maxSnowLayers+1,nGRU)              ! trial vector of layer temperature (K)
-  real(rkind),intent(inout),device          :: mLayerVolFracWatTrial(nSoil+maxSnowLayers+1,nGRU)        ! trial vector of volumetric total water content (-)
-  real(rkind),intent(inout),device          :: mLayerVolFracLiqTrial(nSoil+maxSnowLayers+1,nGRU)        ! trial vector of volumetric liquid water content (-)
-  real(rkind),intent(inout),device          :: mLayerVolFracIceTrial(nSoil+maxSnowLayers+1,nGRU)        ! trial vector of volumetric ice water content (-)
-  real(rkind),intent(inout),device          :: mLayerMatricHeadTrial(nSoil,nGRU)        ! trial vector of total water matric potential (m)
-  real(rkind),intent(inout),device          :: mLayerMatricHeadLiqTrial(nSoil,nGRU)     ! trial vector of liquid water matric potential (m)
-  real(rkind),intent(inout),device          :: mLayerTempPrime(nSoil+maxSnowLayers+1,nGRU)              ! trial value of time derivative layer temperature (K)
-  real(rkind),intent(inout),device          :: mLayerVolFracWatPrime(nSoil+maxSnowLayers+1,nGRU)        ! trial value of time derivative volumetric total water content (-)
-  real(rkind),intent(inout),device          :: mLayerVolFracLiqPrime(nSoil+maxSnowLayers+1,nGRU)        ! trial value of time derivative volumetric liquid water content (-)
-  real(rkind),intent(inout),device          :: mLayerVolFracIcePrime(nSoil+maxSnowLayers+1,nGRU)        ! trial value of time derivative volumetric ice water content (-)
-  real(rkind),intent(inout),device          :: mLayerMatricHeadPrime(nSoil,nGRU)        ! trial value of time derivative total water matric potential (m)
-  real(rkind),intent(inout),device          :: mLayerMatricHeadLiqPrime(nSoil,nGRU)     ! trial value of time derivative liquid water matric potential (m)
+  real(rkind),intent(inout),device          :: mLayerTempTrial(:,:)              ! trial vector of layer temperature (K)
+  real(rkind),intent(inout),device          :: mLayerVolFracWatTrial(:,:)        ! trial vector of volumetric total water content (-)
+  real(rkind),intent(inout),device          :: mLayerVolFracLiqTrial(:,:)        ! trial vector of volumetric liquid water content (-)
+  real(rkind),intent(inout),device          :: mLayerVolFracIceTrial(:,:)        ! trial vector of volumetric ice water content (-)
+  real(rkind),intent(inout),device          :: mLayerMatricHeadTrial(:,:)        ! trial vector of total water matric potential (m)
+  real(rkind),intent(inout),device          :: mLayerMatricHeadLiqTrial(:,:)     ! trial vector of liquid water matric potential (m)
+  real(rkind),intent(inout),device          :: mLayerTempPrime(:,:)              ! trial value of time derivative layer temperature (K)
+  real(rkind),intent(inout),device          :: mLayerVolFracWatPrime(:,:)        ! trial value of time derivative volumetric total water content (-)
+  real(rkind),intent(inout),device          :: mLayerVolFracLiqPrime(:,:)        ! trial value of time derivative volumetric liquid water content (-)
+  real(rkind),intent(inout),device          :: mLayerVolFracIcePrime(:,:)        ! trial value of time derivative volumetric ice water content (-)
+  real(rkind),intent(inout),device          :: mLayerMatricHeadPrime(:,:)        ! trial value of time derivative total water matric potential (m)
+  real(rkind),intent(inout),device          :: mLayerMatricHeadLiqPrime(:,:)     ! trial value of time derivative liquid water matric potential (m)
 
     ! indices in the full vector for specific domains
-    ! integer(i4b),intent(in) :: ixNrgCanair(nGRU)              ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in canopy air space domain
-    ! integer(i4b),intent(in) :: ixNrgCanopy(nGRU)              ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in the canopy domain
-    integer(i4b),intent(in) :: ixNrgLayer(nSoil+maxSnowLayers+1,nGRU)               ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in the snow+soil domain
-    integer(i4b),intent(in) :: ixHydLayer(nSoil+maxSnowLayers+1,nGRU)               ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for hydrology states in the snow+soil domain
+    ! integer(i4b),intent(in) :: ixNrgCanair(:)              ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in canopy air space domain
+    ! integer(i4b),intent(in) :: ixNrgCanopy(:)              ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in the canopy domain
+    integer(i4b),intent(in) :: ixNrgLayer(:,:)               ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for energy states in the snow+soil domain
+    integer(i4b),intent(in) :: ixHydLayer(:,:)               ! intent(in):  [i4b(:)] indices IN THE FULL VECTOR for hydrology states in the snow+soil domain
     ! type of domain, type of state variable, and index of control volume within domain
-    integer(i4b),intent(in) :: ixDomainType_subset(2*(nSoil+maxSnowLayers+1)+4,nGRU)      ! intent(in):  [i4b(:)] [state subset] id of domain for desired model state variables
-    integer(i4b),intent(in) :: ixControlVolume(2*(nSoil+maxSnowLayers+1)+4,nGRU)          ! intent(in):  [i4b(:)] index of the control volume for different domains (veg, snow, soil)
-    integer(i4b),intent(in) :: ixStateType(2*(nSoil+maxSnowLayers+1)+4,nGRU)              ! intent(in):  [i4b(:)] indices defining the type of the state (iname_nrgLayer...)
+    integer(i4b),intent(in) :: ixDomainType_subset(:,:)      ! intent(in):  [i4b(:)] [state subset] id of domain for desired model state variables
+    integer(i4b),intent(in) :: ixControlVolume(:,:)          ! intent(in):  [i4b(:)] index of the control volume for different domains (veg, snow, soil)
+    integer(i4b),intent(in) :: ixStateType(:,:)              ! intent(in):  [i4b(:)] indices defining the type of the state (iname_nrgLayer...)
     ! snow parameters
-    real(rkind),intent(in) :: snowfrz_scale(nGRU)            ! intent(in):  [dp    ] scaling parameter for the snow freezing curve (K-1)
+    real(rkind),intent(in) :: snowfrz_scale(:)            ! intent(in):  [dp    ] scaling parameter for the snow freezing curve (K-1)
     ! depth-varying model parameters
-    real(rkind),intent(in) :: soil_dens_intr(nSoil,nGRU)           ! intent(in):  [dp(:)]  intrinsic soil density (kg m-3)
-    real(rkind),intent(in) :: vGn_m(nSoil,nGRU)                    ! intent(in):  [dp(:)]  van Genutchen "m" parameter (-)
-    real(rkind),intent(in) :: vGn_n(nSoil,nGRU)                    ! intent(in):  [dp(:)]  van Genutchen "n" parameter (-)
-    real(rkind),intent(in) :: vGn_alpha(nSoil,nGRU)                ! intent(in):  [dp(:)]  van Genutchen "alpha" parameter (m-1)
-    real(rkind),intent(in) :: theta_sat(nSoil,nGRU)                ! intent(in):  [dp(:)]  soil porosity (-)
-    real(rkind),intent(in) :: theta_res(nSoil,nGRU)                ! intent(in):  [dp(:)]  soil residual volumetric water content (-)
+    real(rkind),intent(in) :: soil_dens_intr(:,:)           ! intent(in):  [dp(:)]  intrinsic soil density (kg m-3)
+    real(rkind),intent(in) :: vGn_m(:,:)                    ! intent(in):  [dp(:)]  van Genutchen "m" parameter (-)
+    real(rkind),intent(in) :: vGn_n(:,:)                    ! intent(in):  [dp(:)]  van Genutchen "n" parameter (-)
+    real(rkind),intent(in) :: vGn_alpha(:,:)                ! intent(in):  [dp(:)]  van Genutchen "alpha" parameter (m-1)
+    real(rkind),intent(in) :: theta_sat(:,:)                ! intent(in):  [dp(:)]  soil porosity (-)
+    real(rkind),intent(in) :: theta_res(:,:)                ! intent(in):  [dp(:)]  soil residual volumetric water content (-)
     ! model diagnostic variables (heat capacity, enthalpy)
-    ! real(rkind),intent(in) :: specificHeatVeg(nGRU)          ! intent(in):  [dp   ]  specific heat of vegetation (J kg-1 K-1)
-    ! real(rkind),intent(in) :: maxMassVegetation(nGRU)        ! intent(in):  [dp   ]  maximum mass of vegetation (kg m-2)
-    ! real(rkind),intent(in) :: canopyDepth(nGRU)              ! intent(in):  [dp   ]  canopy depth (m)
+    ! real(rkind),intent(in) :: specificHeatVeg(:)          ! intent(in):  [dp   ]  specific heat of vegetation (J kg-1 K-1)
+    ! real(rkind),intent(in) :: maxMassVegetation(:)        ! intent(in):  [dp   ]  maximum mass of vegetation (kg m-2)
+    ! real(rkind),intent(in) :: canopyDepth(:)              ! intent(in):  [dp   ]  canopy depth (m)
     ! model diagnostic variables (fraction of liquid water)
-    ! real(rkind),intent(inout) :: scalarFracLiqVeg(nGRU)         ! intent(out): [dp]     fraction of liquid water on vegetation (-)
+    ! real(rkind),intent(inout) :: scalarFracLiqVeg(:)         ! intent(out): [dp]     fraction of liquid water on vegetation (-)
     real(rkind),intent(inout) :: mLayerFracLiqSnow(maxSnowLayers+1,nGRU)    ! intent(out): [dp(:)]  fraction of liquid water in each snow layer (-)
     ! model states from a previous solution
-    ! real(rkind),intent(in) :: scalarCanopyTemp(nGRU)         ! intent(in):  [dp]     temperature of the vegetation canopy (K)
-    real(rkind),intent(in) :: mLayerTemp(nSoil+maxSnowLayers+1,nGRU)               ! intent(in):  [dp(:)]  temperature of each snow/soil layer (K)
+    ! real(rkind),intent(in) :: scalarCanopyTemp(:)         ! intent(in):  [dp]     temperature of the vegetation canopy (K)
+    real(rkind),intent(in) :: mLayerTemp(:,:)               ! intent(in):  [dp(:)]  temperature of each snow/soil layer (K)
     ! model diagnostic variables from a previous solution
-    ! real(rkind),intent(in) :: scalarCanopyIce(nGRU)          ! intent(in):  [dp(:)]  mass of ice on the vegetation canopy (kg m-2)
+    ! real(rkind),intent(in) :: scalarCanopyIce(:)          ! intent(in):  [dp(:)]  mass of ice on the vegetation canopy (kg m-2)
     ! real(rkind),intent(in) :: mLayerVolFracIce(nSoil+maxSnowLayers+1,nGRU)         ! intent(in):  [dp(:)]  volumetric fraction of ice (-)
     ! derivatives
-    real(rkind),intent(inout) :: dVolTot_dPsi0(nSoil,nGRU)            ! intent(out): [dp(:)]  derivative in total water content w.r.t. total water matric potential
-    real(rkind),intent(inout) :: dPsiLiq_dPsi0(nSoil,nGRU)            ! intent(out): [dp(:)]  derivative in liquid water matric pot w.r.t. the total water matric pot (-)
-    real(rkind),intent(inout) :: dPsiLiq_dTemp(nSoil,nGRU)            ! intent(out): [dp(:)]  derivative in the liquid water matric potential w.r.t. temperature
-    real(rkind),intent(inout) :: mLayerdTheta_dTk(nSoil+maxSnowLayers,nGRU)         ! intent(out): [dp(:)]  derivative of volumetric liquid water content w.r.t. temperature
-    ! real(rkind),intent(inout) :: dTheta_dTkCanopy(nGRU)        ! intent(out): [dp]     derivative of volumetric liquid water content w.r.t. temperature
-    real(rkind),intent(inout) :: dFracLiqWat_dTk(nSoil+maxSnowLayers,nGRU)      ! intent(out): [dp(:)]  derivative in fraction of liquid water w.r.t. temperature
-    ! real(rkind),intent(inout) :: dFracLiqVeg_dTkCanopy(nGRU)   ! intent(out): [dp   ]  derivative in fraction of (throughfall + drainage) w.r.t. temperature
+    real(rkind),intent(inout) :: dVolTot_dPsi0(:,:)            ! intent(out): [dp(:)]  derivative in total water content w.r.t. total water matric potential
+    real(rkind),intent(inout) :: dPsiLiq_dPsi0(:,:)            ! intent(out): [dp(:)]  derivative in liquid water matric pot w.r.t. the total water matric pot (-)
+    real(rkind),intent(inout) :: dPsiLiq_dTemp(:,:)            ! intent(out): [dp(:)]  derivative in the liquid water matric potential w.r.t. temperature
+    real(rkind),intent(inout) :: mLayerdTheta_dTk(:,:)         ! intent(out): [dp(:)]  derivative of volumetric liquid water content w.r.t. temperature
+    ! real(rkind),intent(inout) :: dTheta_dTkCanopy(:)        ! intent(out): [dp]     derivative of volumetric liquid water content w.r.t. temperature
+    real(rkind),intent(inout) :: dFracLiqWat_dTk(:,:)      ! intent(out): [dp(:)]  derivative in fraction of liquid water w.r.t. temperature
+    ! real(rkind),intent(inout) :: dFracLiqVeg_dTkCanopy(:)   ! intent(out): [dp   ]  derivative in fraction of (throughfall + drainage) w.r.t. temperature
     ! derivatives inside solver for Jacobian only
-    real(rkind),intent(inout) :: d2VolTot_dPsi02(nSoil,nGRU)          ! intent(out): [dp(:)]  second derivative in total water content w.r.t. total water matric potential
-    real(rkind),intent(inout) :: mLayerd2Theta_dTk2(nSoil,nGRU)       ! intent(out): [dp(:)]  second derivative of volumetric liquid water content w.r.t. temperature
-    ! real(rkind),intent(inout) :: d2Theta_dTkCanopy2(nGRU)       ! intent(out): [dp   ]  second derivative of volumetric liquid water content w.r.t. temperature
+    real(rkind),intent(inout) :: d2VolTot_dPsi02(:,:)          ! intent(out): [dp(:)]  second derivative in total water content w.r.t. total water matric potential
+    real(rkind),intent(inout) :: mLayerd2Theta_dTk2(:,:)       ! intent(out): [dp(:)]  second derivative of volumetric liquid water content w.r.t. temperature
+    ! real(rkind),intent(inout) :: d2Theta_dTkCanopy2(:)       ! intent(out): [dp   ]  second derivative of volumetric liquid water content w.r.t. temperature
     ! derivatives of temperature if enthalpy is the state variable
-    ! real(rkind),intent(inout) :: dCanairTemp_dEnthalpy(nGRU)      ! intent(out): [dp]     derivative of canopy air temperature w.r.t. enthalpy
-    ! real(rkind),intent(inout) :: dCanopyTemp_dEnthalpy(nGRU)      ! intent(out): [dp]     derivative of canopy temperature w.r.t. enthalpy 
-    real(rkind),intent(inout) :: dTemp_dEnthalpy(nSoil+maxSnowLayers,nGRU)            ! intent(out): [dp(:)]  derivative of temperature w.r.t. enthalpy
-    ! real(rkind),intent(inout) :: dCanopyTemp_dCanWat(nGRU)        ! intent(out): [dp]     derivative of canopy temperature w.r.t. volumetric water content
-    real(rkind),intent(inout) :: dTemp_dTheta(nSoil+maxSnowLayers,nGRU)               ! intent(out): [dp(:)]  derivative of temperature w.r.t. volumetric water content
-    real(rkind),intent(inout) :: dTemp_dPsi0(nSoil,nGRU)                ! intent(out): [dp(:)]  derivative of temperature w.r.t. total water matric potential
+    ! real(rkind),intent(inout) :: dCanairTemp_dEnthalpy(:)      ! intent(out): [dp]     derivative of canopy air temperature w.r.t. enthalpy
+    ! real(rkind),intent(inout) :: dCanopyTemp_dEnthalpy(:)      ! intent(out): [dp]     derivative of canopy temperature w.r.t. enthalpy 
+    real(rkind),intent(inout) :: dTemp_dEnthalpy(:,:)            ! intent(out): [dp(:)]  derivative of temperature w.r.t. enthalpy
+    ! real(rkind),intent(inout) :: dCanopyTemp_dCanWat(:)        ! intent(out): [dp]     derivative of canopy temperature w.r.t. volumetric water content
+    real(rkind),intent(inout) :: dTemp_dTheta(:,:)               ! intent(out): [dp(:)]  derivative of temperature w.r.t. volumetric water content
+    real(rkind),intent(inout) :: dTemp_dPsi0(:,:)                ! intent(out): [dp(:)]  derivative of temperature w.r.t. total water matric potential
 
   integer(i4b) :: iGRU
   iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
@@ -607,7 +607,7 @@ use_lookup,computJac,temperature,psiLiq_int,deriv2,&
   mLayerTemp(:,iGRU), &
   mLayerdTheta_dTk(:,iGRU), dFracLiqWat_dTk(:,iGRU), mLayerd2Theta_dTk2(:,iGRU), &
   dTemp_dEnthalpy(:,iGRU), dTemp_dTheta(:,iGRU))
-  call updateVarsWithPrime_device_Soil(nSnow, nSoil, &
+  call updateVarsWithPrime_device_Soil(nSnow, nSoil_(iGRU), &
   use_lookup, computJac, temperature(:,:,iGRU), psiLiq_int(:,:,iGRU), deriv2(:,:,iGRU), &
   mLayerEnthalpyTrial(:,iGRU), &
   mLayerTempTrial(:,iGRU),mLayerVolFracWatTrial(:,iGRU),mLayerVolFracLiqTrial(:,iGRU),mLayerVolFracIceTrial(:,iGRU),mLayerMatricHeadTrial(:,iGRU),mLayerMatricHeadLiqTrial(:,iGRU), &
@@ -658,7 +658,7 @@ use_lookup,computJac,temperature,psiLiq_int,deriv2,&
   ! dCanopyTemp_dCanWat,dTemp_dTheta(:,iGRU),dTemp_dPsi0(:,iGRU))
 end subroutine
 attributes(global) subroutine updateVarsWithPrime_kernel2(nGRU,computedCoupling,&
-nSnow,nSoil,nLayers,mLayerDepth,&
+nSnow,nSoil_,nLayers,mLayerDepth,&
 use_lookup,computJac,do_adjustTemp,temperature,psiLiq_int,deriv2,&
   scalarCanairEnthalpyTrial,scalarCanopyEnthalpyTrial,mLayerEnthalpyTrial,&
   scalarCanairTempTrial,scalarCanopyTempTrial,scalarCanopyWatTrial,scalarCanopyLiqTrial,scalarCanopyIceTrial,&
@@ -681,7 +681,7 @@ use_lookup,computJac,do_adjustTemp,temperature,psiLiq_int,deriv2,&
   integer(i4b),intent(in),value :: nGRU
   logical(lgt),intent(inout) :: computedCoupling(:,:)
   integer(i4b),intent(in) :: nSnow(:),nLayers(:)
-  integer(i4b),value :: nSoil
+  integer(i4b) :: nSoil_(:)
   real(rkind),intent(in) :: mLayerDepth(:,:)
       ! input
   logical(lgt)     ,intent(in),value       :: use_lookup                      ! flag to use the lookup table for soil enthalpy, otherwise use hypergeometric function
@@ -777,7 +777,7 @@ use_lookup,computJac,do_adjustTemp,temperature,psiLiq_int,deriv2,&
   iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
 
   if (iGRU .gt. nGRU) return
-    call updateVarsWithPrime_device(computedCoupling(:,iGRU),nSnow(iGRU),nSoil,nLayers(iGRU),mLayerDepth(:,iGRU),&
+    call updateVarsWithPrime_device(computedCoupling(:,iGRU),nSnow(iGRU),nSoil_(iGRU),nLayers(iGRU),mLayerDepth(:,iGRU),&
   use_lookup,computJac,do_adjustTemp,temperature(:,:,iGRU),psiLiq_int(:,:,iGRU),deriv2(:,:,iGRU),&
   scalarCanairEnthalpyTrial(iGRU),scalarCanopyEnthalpyTrial(iGRU),mLayerEnthalpyTrial(:,iGRU),&
   scalarCanairTempTrial(iGRU),scalarCanopyTempTrial(iGRU),scalarCanopyWatTrial(iGRU),scalarCanopyLiqTrial(iGRU),scalarCanopyIceTrial(iGRU),&

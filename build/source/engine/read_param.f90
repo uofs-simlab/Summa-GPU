@@ -28,7 +28,7 @@ USE globalData,only:realMissing     ! missing real number
 USE globalData,only:iRunModeFull,iRunModeGRU,iRunModeHRU ! run modes
 
 ! common modules
-USE nrtype
+use nr_type
 USE netcdf
 USE netcdf_util_module,only:nc_file_close  ! close netcdf file
 USE netcdf_util_module,only:nc_file_open   ! open netcdf file
@@ -66,8 +66,8 @@ contains
  integer(i4b),        intent(in)       :: nGRU             ! number of global GRUs
  type(gru_hru_int8),  intent(in)       :: idStruct         ! local labels for hru and gru IDs
  ! define output
- type(mpar_data_device),intent(inout) :: mparStruct       ! model parameters
- type(bpar_data_device),intent(inout) :: bparStruct       ! basin parameters
+ type(var_dlength_device),intent(inout) :: mparStruct       ! model parameters
+ type(var_d_device),intent(inout) :: bparStruct       ! basin parameters
  integer(i4b),        intent(out)      :: err              ! error code
  character(*),        intent(out)      :: message          ! error message
  ! define local variables
@@ -343,13 +343,15 @@ contains
    if (iRunMode==iRunModeGRU) then
    !  do iGRU=1,nGRU
    !   bparStruct%gru(iGRU)%var(ixParam) = parVector(iGRU+startGRU-1)
-      call bparStruct%set(ixParam,parVector(startGRU:nGRU+startGRU-1))
+      bparStruct%var(ixParam)%dat = parVector(startGRU:nGRU+startGRU-1)
+      ! call bparStruct%set(ixParam,parVector(startGRU:nGRU+startGRU-1))
       ! call set_device_bpar_data(bparStruct,ixParam,parVector(startGRU:nGRU+startGRU-1))
    !  end do  ! looping through GRUs
    else if (iRunMode==iRunModeFull) then
    !  do iGRU=1,nGRU
    !   bparStruct%gru(iGRU)%var(ixParam) = parVector(iGRU)
-      call bparStruct%set(ixParam,parVector(1:nGRU))
+      bparStruct%var(ixParam)%dat = parVector(1:nGRU)
+      ! call bparStruct%set(ixParam,parVector(1:nGRU))
    !   call set_device_bpar_data(bparStruct,ixParam,parVector(1:nGRU))
    !  end do  ! looping through GRUs
    else if (iRunMode==iRunModeHRU) then
