@@ -63,7 +63,7 @@ subroutine summa_initialize(summa1_struc, err, message)
   ! * desired modules
   ! ---------------------------------------------------------------------------------------
   ! data types
-  USE nrtype                                                  ! variable types, etc.
+  USE nr_type                                                  ! variable types, etc.
   USE summa_type, only:summa1_type_dec                        ! master summa data type
   ! subroutines and functions: initial priming
   USE summa_util, only:getCommandArguments                    ! process command line arguments
@@ -236,26 +236,21 @@ subroutine summa_initialize(summa1_struc, err, message)
       print*, trim(structInfo(iStruct)%structName)
       select case(trim(structInfo(iStruct)%structName))
         case('time'  ); call allocGlobal(time_meta,    summa1_struc%timeStruct,    err, cmessage)   ! model forcing data
-        case('forc'  ); !call allocGlobal(forc_meta,    summa1_struc%forcStruct,    err, cmessage)   ! model forcing data
-                     call allocate_device_forc_data(summa1_struc%forcStruct,summa1_struc%nGRU)
+        case('forc'  ); call allocGlobal(forc_meta,    summa1_struc%forcStruct,    err, cmessage)   ! model forcing data
+                    !  call allocate_device_forc_data(summa1_struc%forcStruct,summa1_struc%nGRU)
 
         case('attr'  ); call allocGlobal(attr_meta,    summa1_struc%attrStruct,    err, cmessage)   ! local attributes for each HRU
         case('type'  ); call allocGlobal(type_meta,    summa1_struc%typeStruct,    err, cmessage)   ! local classification of soil veg etc. for each HRU
         case('id'    ); call allocGlobal(id_meta,      summa1_struc%idStruct,      err, message)    ! local values of hru and gru IDs
         case('mpar'  ); call allocGlobal(mpar_meta,    summa1_struc%mparStruct,    err, cmessage)   ! model parameters
         case('indx'  ); !call allocGlobal(indx_meta,    summa1_struc%indxStruct,    err, cmessage)   ! model variables
-           call allocate_device_indx_data(summa1_struc%indxStruct,gru_struc(1)%hruInfo(1)%nSoil,summa1_struc%nGRU)
+           call allocate_device_indx_data(indx_meta,summa1_struc%indxStruct,gru_struc(1)%hruInfo(1)%nSoil,summa1_struc%nGRU)
 
-        case('prog'  ); !call allocGlobal(prog_meta,    summa1_struc%progStruct,    err, cmessage)   ! model prognostic (state) variables
-                   call allocate_device_prog_data(summa1_struc%progStruct,summa1_struc%nGRU,gru_struc(1)%hruInfo(1)%nSoil)
-
-        case('diag'  ); !call allocGlobal(diag_meta,    summa1_struc%diagStruct,    err, cmessage)   ! model diagnostic variables
-                  call allocate_device_diag_data(summa1_struc%diagStruct,summa1_struc%nGRU,gru_struc(1)%hruInfo(1)%nSoil)
-
+        case('prog'  ); call allocGlobal(prog_meta,    summa1_struc%progStruct,    err, cmessage)   ! model prognostic (state) variables
+        case('diag'  ); call allocGlobal(diag_meta,    summa1_struc%diagStruct,    err, cmessage)   ! model diagnostic variables
         case('flux'  ); !call allocGlobal(flux_meta,    summa1_struc%fluxStruct,    err, cmessage)   ! model fluxes
         case('bpar'  ); call allocGlobal(bpar_meta,    summa1_struc%bparStruct,    err, cmessage)   ! basin-average parameters
-        case('bvar'  ); !call allocGlobal(bvar_meta,    summa1_struc%bvarStruct,    err, cmessage)   ! basin-average variables
-            call allocate_device_bvar_data(summa1_struc%bvarStruct,summa1_struc%nGRU)
+        case('bvar'  ); call allocGlobal(bvar_meta,    summa1_struc%bvarStruct,    err, cmessage)   ! basin-average variables
         case('lookup'); call allocGlobal(lookup_meta,  summa1_struc%lookupStruct,  err, cmessage)   ! basin-average variables
         case('deriv' ); cycle
         case default; err=20; message='unable to find structure name: '//trim(structInfo(iStruct)%structName)
@@ -301,16 +296,11 @@ subroutine summa_initialize(summa1_struc, err, message)
 
       ! allocate space
       select case(trim(structInfo(iStruct)%structName))
-        ! case('forc'); call allocGlobal(statForc_meta(:)%var_info,summa1_struc%forcStat,err,cmessage)   ! model forcing data
-        case('forc'); call allocate_device_forc_stat(summa1_struc%forcStat,nGRU)
-        ! case('prog'); call allocGlobal(statProg_meta(:)%var_info,summa1_struc%progStat,err,cmessage)   ! model prognostic (state) variables
-        case('prog'); call allocate_device_prog_stat(summa1_struc%progStat,nGRU)
-        ! case('diag'); call allocGlobal(statDiag_meta(:)%var_info,summa1_struc%diagStat,err,cmessage)   ! model diagnostic variables
-        case('diag'); call allocate_device_diag_stat(summa1_struc%diagStat,nGRU)
-        ! case('flux'); call allocGlobal(statFlux_meta(:)%var_info,summa1_struc%fluxStat,err,cmessage)   ! model fluxes
-        case('flux'); call allocate_device_flux_stat(summa1_struc%fluxStat,nGRU)
-        ! case('indx'); call allocGlobal(statIndx_meta(:)%var_info,summa1_struc%indxStat,err,cmessage)   ! index vars
-        case('indx'); call allocate_device_indx_stat(summa1_struc%indxStat,nGRU)
+        case('forc'); call allocGlobal(statForc_meta(:)%var_info,summa1_struc%forcStat,err,cmessage)   ! model forcing data
+        case('prog'); call allocGlobal(statProg_meta(:)%var_info,summa1_struc%progStat,err,cmessage)   ! model prognostic (state) variables
+        case('diag'); call allocGlobal(statDiag_meta(:)%var_info,summa1_struc%diagStat,err,cmessage)   ! model diagnostic variables
+        case('flux'); call allocGlobal(statFlux_meta(:)%var_info,summa1_struc%fluxStat,err,cmessage)   ! model fluxes
+        case('indx'); call allocGlobal(statIndx_meta(:)%var_info,summa1_struc%indxStat,err,cmessage)   ! index vars
         case('bvar'); call allocGlobal(statBvar_meta(:)%var_info,summa1_struc%bvarStat,err,cmessage)   ! basin-average variables
         case default; cycle
       end select

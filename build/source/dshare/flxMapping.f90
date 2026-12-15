@@ -5,7 +5,7 @@ public::flxMapping
 contains
 
  subroutine flxMapping(err,message,nSoil)
- USE nrtype
+ use nr_type
  ! data types
  USE data_types, only: var_info         ! data type for metadata structure
  USE data_types, only: flux2state       ! data type for extended metadata structure, for flux-to-state mapping
@@ -133,7 +133,7 @@ contains
  flux2state_orig(iLookFLUX%scalarCanopySnowUnloading)       = flux2state(state1=integerMissing,  state2=integerMissing)
  flux2state_orig(iLookFLUX%scalarThroughfallRain)           = flux2state(state1=iname_watCanopy, state2=integerMissing)
  flux2state_orig(iLookFLUX%scalarCanopyLiqDrainage)         = flux2state(state1=iname_watCanopy, state2=integerMissing)
- flux2state_orig(iLookFLUX%scalarCanopyMeltFreeze)          = flux2state(state1=integerMissing,  state2=integerMissing)
+!  flux2state_orig(iLookFLUX%scalarCanopyMeltFreeze)          = flux2state(state1=integerMissing,  state2=integerMissing)
 
  ! energy fluxes and for the snow and soil domains
  flux2state_orig(iLookFLUX%iLayerConductiveFlux)            = flux2state(state1=iname_nrgLayer,  state2=integerMissing)

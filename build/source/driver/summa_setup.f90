@@ -69,7 +69,7 @@ contains
  ! ---------------------------------------------------------------------------------------
  ! * desired modules
  ! ---------------------------------------------------------------------------------------
- USE nrtype                                                  ! variable types, etc.
+ USE nr_type                                                  ! variable types, etc.
  USE summa_type, only:summa1_type_dec                        ! master summa data type
  ! subroutines and functions
  use time_utils_module,only:elapsedSec                       ! calculate the elapsed time
@@ -80,8 +80,8 @@ contains
  USE paramCheck_module,only:paramCheck                       ! module to check consistency of model parameters
  USE pOverwrite_module,only:pOverwrite                       ! module to overwrite default parameter values with info from the Noah tables
  USE read_param_module,only:read_param                       ! module to read model parameter sets
- USE enthalpyTemp_module,only:T2H_lookup_snWat               ! module to calculate a look-up table for the snow temperature-enthalpy conversion
- USE enthalpyTemp_module,only:T2L_lookup_soil                ! module to calculate a look-up table for the soil temperature-enthalpy conversion
+ USE convertEnthalpyTemp_module,only:T2H_lookup_snWat               ! module to calculate a look-up table for the snow temperature-enthalpy conversion
+ USE convertEnthalpyTemp_module,only:T2L_lookup_soil                ! module to calculate a look-up table for the soil temperature-enthalpy conversion
  USE var_derive_module,only:fracFuture                       ! module to calculate the fraction of runoff in future time steps (time delay histogram)
  USE module_sf_noahmplsm,only:read_mp_veg_parameters         ! module to read NOAH vegetation tables
  ! global data structures
@@ -111,6 +111,9 @@ contains
      USE flxMapping_module,only:flxMapping                       ! module to map fluxes to states
 use device_data_types
 use initialize_device
+USE globalData,only:indx_meta                     ! metadata structures
+use var_lookup,only:iLookINDEX
+
  ! ---------------------------------------------------------------------------------------
  ! * variables
  ! ---------------------------------------------------------------------------------------
@@ -128,7 +131,6 @@ use initialize_device
  real(rkind)                           :: absEnergyFac       ! multiplier for absolute value of energy state variable (for enthalpy or temperature)
  logical                               :: needLookup_soil    ! logical to decide if computing soil enthalpy lookup tables
  
-!  type(bvar_data_device) :: bvarStruct_d
  real(rkind),device,allocatable :: greenVegFrac_monthly_d(:)
  integer(i4b) :: soilTypeIndex, vegTypeIndex
    type(dim3) :: blocks,threads
@@ -200,7 +202,7 @@ use initialize_device
   case(rulesDependLayerIndex); maxSnowLayers = 5
   case default; err=20; message=trim(message)//'unable to identify option to combine/sub-divide snow layers'; return
  end select ! (option to combine/sub-divide snow layers)
- call allocate_device_indx_data_snow(summa1_struc%indxStruct,gru_struc(1)%hruInfo(1)%nSoil,summa1_struc%nGRU)
+ call allocate_device_indx_data_snow(indx_meta,summa1_struc%indxStruct,gru_struc(1)%hruInfo(1)%nSoil,summa1_struc%nGRU)
  call allocate_device_prog_data_snow(summa1_struc%progStruct,summa1_struc%nGRU,gru_struc(1)%hruInfo(1)%nSoil)
  call allocate_device_diag_data_snow(summa1_struc%diagStruct,summa1_struc%nGRU,gru_struc(1)%hruInfo(1)%nSoil)
  call allocate_device_flux_data(summa1_struc%fluxStruct,gru_struc(1)%hruInfo(1)%nSoil,summa1_struc%nGRU)
@@ -280,8 +282,8 @@ use initialize_device
 
    ! set parameters to their default value
    dparStruct%gru(iGRU)%hru(iHRU)%var(:) = localParFallback(:)%default_val         ! x%hru(:)%var(:)
-   vegTypeIndex = typeStruct%vegTypeIndex(iGRU)
-   soilTypeIndex = typeStruct%soilTypeIndex(iGRU)
+   vegTypeIndex = typeStruct%var(iLookTYPE%vegTypeIndex)%dat(iGRU)
+   soilTypeIndex = typeStruct%var(iLookTYPE%soilTypeIndex)%dat(iGRU)
 
    ! overwrite default model parameters with information from the Noah-MP tables
    call pOverwrite(vegTypeIndex,  &  ! vegetation category
@@ -299,7 +301,10 @@ use initialize_device
   end do  ! looping through HRUs
 
   ! set default for basin-average parameters
-  call bparStruct%set_fallback(iGRU,basinParFallback(:)%default_val)
+  ! call bparStruct%set_fallback(iGRU,basinParFallback(:)%default_val)
+  do ivar=1,size(basinParFallback)
+    bparStruct%var(ivar)%dat = basinParFallback(ivar)%default_val
+  end do
   ! bparStruct%gru(iGRU)%var(:) = basinParFallback(:)%default_val
 
  end do  ! looping through GRUs
@@ -328,17 +333,41 @@ use initialize_device
  end do ! GRU
 
  greenVegFrac_monthly_d = greenVegFrac_monthly
- call paramSetup_kernel<<<blocks,threads>>>(nGRU,model_decisions(iLookDECISIONS%LAI_method)%iDecision,model_decisions(iLookDECISIONS%snowLayers)%iDecision,model_decisions(iLookDECISIONS%subRouting)%iDecision,needLookup_soil,bvarStruct%basin__totalArea,attrStruct%HRUarea,&
-typeStruct%vegTypeIndex,&
-mparStruct%heightCanopyTop_,mparStruct%heightCanopyBottom_,mparStruct%winterSAI_,mparStruct%summerLAI_,greenVegFrac_monthly_d,&
+ associate(fieldCapacity => mparStruct%var(iLookPARAM%fieldCapacity)%dat(1,:), &
+  heightCanopyTop => mparStruct%var(iLookPARAM%heightCanopyTop)%dat(1,:), &
+  heightCanopyBottom => mparStruct%var(iLookPARAM%heightCanopyBottom)%dat(1,:), &
+  zMax => mparStruct%var(iLookPARAM%zMax)%dat(1,:),&
+  zMin => mparStruct%var(iLookPARAM%zMin)%dat(1,:),&
+ zminLayer1 => mparStruct%var(iLookPARAM%zminLayer1)%dat(1,:),&
+ zminLayer2 => mparStruct%var(iLookPARAM%zminLayer2)%dat(1,:),&
+ zminLayer3 => mparStruct%var(iLookPARAM%zminLayer3)%dat(1,:),&
+ zminLayer4 => mparStruct%var(iLookPARAM%zminLayer4)%dat(1,:),&
+ zminLayer5 => mparStruct%var(iLookPARAM%zminLayer5)%dat(1,:),&
+ zmaxLayer1_lower => mparStruct%var(iLookPARAM%zmaxLayer1_lower)%dat(1,:),&
+ zmaxLayer2_lower => mparStruct%var(iLookPARAM%zmaxLayer2_lower)%dat(1,:),&
+ zmaxLayer3_lower => mparStruct%var(iLookPARAM%zmaxLayer3_lower)%dat(1,:),&
+ zmaxLayer4_lower => mparStruct%var(iLookPARAM%zmaxLayer4_lower)%dat(1,:),&
+ zmaxLayer1_upper => mparStruct%var(iLookPARAM%zmaxLayer1_upper)%dat(1,:),&
+ zmaxLayer2_upper => mparStruct%var(iLookPARAM%zmaxLayer2_upper)%dat(1,:),&
+ zmaxLayer3_upper => mparStruct%var(iLookPARAM%zmaxLayer3_upper)%dat(1,:),&
+ zmaxLayer4_upper => mparStruct%var(iLookPARAM%zmaxLayer4_upper)%dat(1,:), &
+ critSoilTranspire => mparStruct%var(iLookPARAM%critSoilTranspire)%dat(1,:), &
+ critSoilWilting => mparStruct%var(iLookPARAM%critSoilWilting)%dat(1,:), &
+ winterSAI => mparStruct%var(iLookPARAM%winterSAI)%dat(1,:), &
+ summerLAI => mparStruct%var(iLookPARAM%summerLAI)%dat(1,:), &
+ snowfrz_scale => mparStruct%var(iLookPARAM%snowfrz_scale)%dat(1,:))
+ call paramSetup_kernel<<<blocks,threads>>>(nGRU,model_decisions(iLookDECISIONS%LAI_method)%iDecision,model_decisions(iLookDECISIONS%snowLayers)%iDecision,model_decisions(iLookDECISIONS%subRouting)%iDecision,needLookup_soil,bvarStruct%var(iLookBVAR%basin__totalArea)%dat,attrStruct%var(iLookATTR%HRUarea)%dat,&
+typeStruct%var(iLookTYPE%vegTypeIndex)%dat,&
+heightCanopyTop,heightCanopyBottom,winterSAI,summerLAI,greenVegFrac_monthly_d,&
 summa1_struc%veg_param%HVT_,summa1_struc%veg_param%HVB_,summa1_struc%veg_param%SAIM_,summa1_struc%veg_param%LAIM_,&
-mparStruct%snowfrz_scale_,mparStruct%theta_sat_,mparStruct%theta_res_,mparStruct%vGn_alpha_,mparStruct%vGn_n_,lookupStruct%temperature,lookupStruct%psiLiq_int,lookupStruct%deriv2,gru_struc(1)%hruInfo(1)%nSoil,&
+snowfrz_scale,mparStruct%var(iLookPARAM%theta_sat)%dat,mparStruct%var(iLookPARAM%theta_res)%dat,mparStruct%var(iLookPARAM%vGn_alpha)%dat,mparStruct%var(iLookPARAM%vGn_n)%dat,lookupStruct%temperature,lookupStruct%psiLiq_int,lookupStruct%deriv2,gru_struc(1)%hruInfo(1)%nSoil,&
 lookupStruct%h_lookup,lookupStruct%t_lookup,&
-mparStruct%critSoilTranspire_,mparStruct%critSoilWilting_,mparStruct%fieldCapacity_,mparStruct%zMax_,mparStruct%zMin_,&
- mparStruct%zminLayer1_,mparStruct%zminLayer2_,mparStruct%zminLayer3_,mparStruct%zminLayer4_,mparStruct%zminLayer5_,&
- mparStruct%zmaxLayer1_lower_,mparStruct%zmaxLayer2_lower_,mparStruct%zmaxLayer3_lower_,mparStruct%zmaxLayer4_lower_,&
- mparStruct%zmaxLayer1_upper_,mparStruct%zmaxLayer2_upper_,mparStruct%zmaxLayer3_upper_,mparStruct%zmaxLayer4_upper_,&
- bparStruct%routingGammaScale,bparStruct%routingGammaShape,bvarStruct%routingRunoffFuture,bvarStruct%routingFractionFuture,data_step)
+critSoilTranspire,critSoilWilting,fieldCapacity,zMax,zMin,&
+ zminLayer1,zminLayer2,zminLayer3,zminLayer4,zminLayer5,&
+ zmaxLayer1_lower,zmaxLayer2_lower,zmaxLayer3_lower,zmaxLayer4_lower,&
+ zmaxLayer1_upper,zmaxLayer2_upper,zmaxLayer3_upper,zmaxLayer4_upper,&
+ bparStruct%var(iLookBPAR%routingGammaScale)%dat,bparStruct%var(iLookBPAR%routingGammaShape)%dat,bvarStruct%var(iLookBVAR%routingRunoffFuture)%dat,bvarStruct%var(iLookBVAR%routingFractionFuture)%dat,data_step)
+ end associate
  ! identify the end of the initialization
  call date_and_time(values=endSetup)
 
@@ -361,15 +390,15 @@ critSoilTranspire_,critSoilWilting_,fieldCapacity_,zMax,zMin,&
  zmaxLayer1_lower,zmaxLayer2_lower,zmaxLayer3_lower,zmaxLayer4_lower,&
  zmaxLayer1_upper,zmaxLayer2_upper,zmaxLayer3_upper,zmaxLayer4_upper,&
  routingGammaScale,routingGammaShape,routingRunoffFuture,routingFractionFuture,data_step)
- USE nrtype                                                  ! variable types, etc.
- USE enthalpyTemp_module,only:T2L_lookup_soil_device                ! module to calculate a look-up table for the soil temperature-enthalpy conversion
- USE enthalpyTemp_module,only:T2H_lookup_snWat               ! module to calculate a look-up table for the snow temperature-enthalpy conversion
+ use nr_type                                                  ! variable types, etc.
+ USE convertEnthalpyTemp_module,only:T2L_lookup_soil_device                ! module to calculate a look-up table for the soil temperature-enthalpy conversion
+ USE convertEnthalpyTemp_module,only:T2H_lookup_snWat               ! module to calculate a look-up table for the snow temperature-enthalpy conversion
  USE paramCheck_module,only:paramCheck_device                       ! module to check consistency of model parameters
  USE var_derive_module,only:fracFuture                       ! module to calculate the fraction of runoff in future time steps (time delay histogram)
 
  integer(i4b),intent(in),value :: nGRU,LAI_method,snowLayers
  logical(lgt),intent(in),value :: needLookup_soil
- real(rkind),intent(inout) :: totalArea_(:),HRUarea_(:)
+ real(rkind),intent(inout) :: totalArea_(:,:),HRUarea_(:)
  integer(i4b) :: vegTypeIndex_(:)
  real(rkind) :: heightCanopyTop(:),heightCanopyBottom(:),winterSAI(:),summerLAI(:)
  real(rkind) :: greenVegFrac_monthly(:)
@@ -435,7 +464,7 @@ critSoilTranspire_,critSoilWilting_,fieldCapacity_,zMax,zMin,&
 
 
     ! identify the total basin area for a GRU (m2)
-   totalArea_(iGRU) = HRUarea_(iGRU)
+   totalArea_(1,iGRU) = HRUarea_(iGRU)
 
 
 end subroutine

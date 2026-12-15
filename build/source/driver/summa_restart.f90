@@ -44,7 +44,7 @@ contains
  ! * desired modules
  ! ---------------------------------------------------------------------------------------
  ! data types
- USE nrtype                                                  ! variable types, etc.
+ USE nr_type                                                  ! variable types, etc.
  USE summa_type, only:summa1_type_dec                        ! master summa data type
  ! functions and subroutines
  USE time_utils_module,only:elapsedSec                       ! calculate the elapsed time
@@ -79,6 +79,7 @@ contains
    emptyStart        ! start with empty aquifer
    use device_data_types
    use initialize_device
+   use var_lookup,only:iLookINDEX,iLookPARAM
  ! ---------------------------------------------------------------------------------------
  ! * variables
  ! ---------------------------------------------------------------------------------------
@@ -152,30 +153,52 @@ contains
                  err,cmessage)                    ! intent(out):   error control
  if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
 
+ associate(nSoil => indxStruct%var(iLookINDEX%nSoil)%dat(1,:), &
+  nSnow => indxStruct%var(iLookINDEX%nSnow)%dat(1,:), &
+  nLayers => indxStruct%var(iLookINDEX%nLayers)%dat(1,:), &
+  zScale_TOPMODEL => mparStruct%var(iLookPARAM%zScale_TOPMODEL)%dat(1,:), &
+  rootingDepth => mparStruct%var(iLookPARAM%rootingDepth)%dat(1,:), &
+  heightCanopyTop => mparStruct%var(iLookPARAM%heightCanopyTop)%dat(1,:), &
+  heightCanopyBottom => mparStruct%var(iLookPARAM%heightCanopyBottom)%dat(1,:), &
+  albedoMax => mparStruct%var(iLookPARAM%albedoMax)%dat(1,:), &
+  albedoMaxVisible => mparStruct%var(iLookPARAM%albedoMaxVisible)%dat(1,:), &
+  albedoMaxNearIR => mparStruct%var(iLookPARAM%albedoMaxNearIR)%dat(1,:), &
+  compactedDepth => mparStruct%var(iLookPARAM%compactedDepth)%dat(1,:), &
+  albedoMinWinter => mparStruct%var(iLookPARAM%albedoMinWinter)%dat(1,:), &
+  albedoMinVisible => mparStruct%var(iLookPARAM%albedoMinVisible)%dat(1,:), &
+  albedoMinNearIR => mparStruct%var(iLookPARAM%albedoMinNearIR)%dat(1,:), &
+  rootScaleFactor1 => mparStruct%var(iLookPARAM%rootScaleFactor1)%dat(1,:), &
+  rootScaleFactor2 => mparStruct%var(iLookPARAM%rootScaleFactor2)%dat(1,:), &
+  rootDistExp => mparStruct%var(iLookPARAM%rootDistExp)%dat(1,:), &
+  snowfrz_scale => mparStruct%var(iLookPARAM%snowfrz_scale)%dat(1,:), &
+  maxMassVegetation => mparStruct%var(iLookPARAM%maxMassVegetation)%dat(1,:), &
+  specificHeatVeg => mparStruct%var(iLookPARAM%specificHeatVeg)%dat(1,:),&
+  FCapil => mparStruct%var(iLookPARAM%FCapil)%dat(1,:))
 
  call readRestart_kernel<<<blocks,threads>>>(nGRU,summa1_struc%decisions%aquiferIni,summa1_struc%decisions%spatial_gw,summa1_struc%decisions%hc_profile,summa1_struc%decisions%rootProfil,summa1_struc%decisions%groundwatr,summa1_struc%decisions%nrgConserv,&
 no_icond_enth, &
-bvarStruct%basin__AquiferStorage,progStruct%scalarAquiferStorage,&
-fluxStruct%ixScalarCanopyLiqDrainage,fluxStruct%data,&
-mparStruct%vGn_n_,diagStruct%scalarVGn_m,&
-fluxStruct%ixmLayerSatHydCond_start,fluxStruct%ixmLayerSatHydCond_end,fluxStruct%ixmLayerSatHydCondMP_start,fluxStruct%ixmLayerSatHydCondMP_end,fluxStruct%ixiLayerSatHydCond_start,fluxStruct%ixiLayerSatHydCond_end,&
-indxStruct%nSnow,indxStruct%nSoil,indxStruct%nLayers,&
-mparStruct%k_soil_,mparStruct%k_macropore_,mparStruct%compactedDepth_,mparStruct%zScale_TOPMODEL_,&
-progStruct%mLayerHeight,progStruct%iLayerHeight,progStruct%mLayerDepth,&
-indxStruct%layerType,&
-mparStruct%rootScaleFactor1_,mparStruct%rootScaleFactor2_,mparStruct%rootingDepth_,mparStruct%rootDistExp_,&
-diagStruct%scalarAquiferRootFrac,diagStruct%mLayerRootDensity,&
- progStruct%scalarSWE,progStruct%mLayerVolFracLiq,progStruct%mLayerVolFracIce,&
- mparStruct%vGn_alpha_,mparStruct%theta_res_,mparStruct%theta_sat_,&
- progStruct%mLayerTemp,diagStruct%mLayerEnthTemp,progStruct%mLayerEnthalpy,&
- progStruct%mLayerMatricHead,mparStruct%soil_dens_intr_,mparStruct%snowfrz_scale_,&
-  progStruct%scalarCanairTemp,progStruct%scalarCanairEnthalpy,&
-  mparStruct%heightCanopyTop_,mparStruct%heightCanopyBottom_,&
-  mparStruct%specificHeatVeg_,mparStruct%maxMassVegetation_,&
-  progStruct%scalarCanopyTemp,diagStruct%scalarCanopyEnthTemp,progStruct%scalarCanopyEnthalpy,progStruct%scalarCanopyIce,progStruct%scalarCanopyLiq,&
-  progStruct%scalarSnowAlbedo,mparStruct%albedoMax_,mparStruct%albedoMinWinter_,&
-  progStruct%spectralSnowAlbedoDiffuse,mparStruct%albedoMaxVisible_,&
-  mparStruct%albedoMinVisible_,mparStruct%albedoMaxNearIR_,mparStruct%albedoMinNearIR_)
+bvarStruct%var(iLookBVAR%basin__AquiferStorage)%dat,progStruct%var(iLookPROG%scalarAquiferStorage)%dat,&
+fluxStruct%var(iLookFLUX%scalarCanopyLiqDrainage)%ixStart,fluxStruct%dat,&
+mparStruct%var(iLookPARAM%vGn_n)%dat,diagStruct%var(iLookDIAG%scalarVGn_m)%dat,&
+fluxStruct%var(iLookFLUX%mLayerSatHydCond)%ixStart,fluxStruct%var(iLookFLUX%mLayerSatHydCond)%ixEnd,fluxStruct%var(iLookFLUX%mLayerSatHydCondMP)%ixStart,fluxStruct%var(iLookFLUX%mLayerSatHydCondMP)%ixEnd,fluxStruct%var(iLookFLUX%iLayerSatHydCond)%ixStart,fluxStruct%var(iLookFLUX%iLayerSatHydCond)%ixEnd,&
+nSnow,nSoil,nLayers,&
+mparStruct%var(iLookPARAM%k_soil)%dat,mparStruct%var(iLookPARAM%k_macropore)%dat,compactedDepth,zScale_TOPMODEL,&
+progStruct%var(iLookPROG%mLayerHeight)%dat,progStruct%var(iLookPROG%iLayerHeight)%dat,progStruct%var(iLookPROG%mLayerDepth)%dat,&
+indxStruct%var(iLookINDEX%layerType)%dat,&
+rootScaleFactor1,rootScaleFactor2,rootingDepth,rootDistExp,&
+diagStruct%var(iLookDIAG%scalarAquiferRootFrac)%dat,diagStruct%var(iLookDIAG%mLayerRootDensity)%dat,&
+ progStruct%var(iLookPROG%scalarSWE)%dat,progStruct%var(iLookPROG%mLayerVolFracLiq)%dat,progStruct%var(iLookPROG%mLayerVolFracIce)%dat,&
+ mparStruct%var(iLookPARAM%vGn_alpha)%dat,mparStruct%var(iLookPARAM%theta_res)%dat,mparStruct%var(iLookPARAM%theta_sat)%dat,&
+ progStruct%var(iLookPROG%mLayerTemp)%dat,diagStruct%var(iLookDIAG%mLayerEnthTemp)%dat,progStruct%var(iLookPROG%mLayerEnthalpy)%dat,&
+ progStruct%var(iLookPROG%mLayerMatricHead)%dat,mparStruct%var(iLookPARAM%soil_dens_intr)%dat,snowfrz_scale,&
+  progStruct%var(iLookPROG%scalarCanairTemp)%dat,progStruct%var(iLookPROG%scalarCanairEnthalpy)%dat,&
+  heightCanopyTop,heightCanopyBottom,&
+  specificHeatVeg,maxMassVegetation,&
+  progStruct%var(iLookPROG%scalarCanopyTemp)%dat,diagStruct%var(iLookDIAG%scalarCanopyEnthTemp)%dat,progStruct%var(iLookPROG%scalarCanopyEnthalpy)%dat,progStruct%var(iLookPROG%scalarCanopyIce)%dat,progStruct%var(iLookPROG%scalarCanopyLiq)%dat,&
+  progStruct%var(iLookPROG%scalarSnowAlbedo)%dat,albedoMax,albedoMinWinter,&
+  progStruct%var(iLookPROG%spectralSnowAlbedoDiffuse)%dat,albedoMaxVisible,&
+  albedoMinVisible,albedoMaxNearIR,albedoMinNearIR,FCapil)
+  end associate
  ! *****************************************************************************
   ! *** initialize time step
   ! *****************************************************************************
@@ -184,7 +207,7 @@ diagStruct%scalarAquiferRootFrac,diagStruct%mLayerRootDensity,&
 
   ! initialize time step length for each HRU
   do iHRU=1,gru_struc(iGRU)%hruCount
-   dt_init%gru(iGRU)%hru(iHRU) = progStruct%dt_init ! seconds
+   dt_init%gru(iGRU)%hru(iHRU) = progStruct%var(iLookPROG%dt_init)%dat(1,iGRU) ! seconds
   end do
 end do
  ! *****************************************************************************
@@ -223,8 +246,8 @@ end do
   scalarCanopyTemp_,scalarCanopyEnthTemp_,scalarCanopyEnthalpy_,scalarCanopyIce_,scalarCanopyLiq_,&
   scalarSnowAlbedo_,albedoMax_,albedoMinWinter_,&
   spectralSnowAlbedoDiffuse,albedoMaxVisible_,&
-  albedoMinVisible_,albedoMaxNearIR_,albedoMinNearIR_)
- use nrtype
+  albedoMinVisible_,albedoMaxNearIR_,albedoMinNearIR_,FCapil)
+ use nr_type
   USE mDecisions_module,only:&
    fullStart,      & ! start with full aquifer
    emptyStart        ! start with empty aquifer
@@ -245,38 +268,40 @@ end do
   integer(i4b),intent(in),value :: nGRU
   integer(i4b) :: aquiferIni,spatial_gw,hc_profile,rootProfil,groundwatr,nrgConserv
   logical(lgt),intent(in),value :: no_icond_enth
-  real(rkind) :: basin__AquiferStorage_(:), scalarAquiferStorage_(:)
+  real(rkind) :: basin__AquiferStorage_(:,:), scalarAquiferStorage_(:,:)
   integer(i4b),intent(in),value :: scalarCanopyLiqDrainage_
   real(rkind) :: flux_data(:,:)
   real(rkind) :: vGn_n(:,:), scalarVGn_m_(:,:)
   integer(i4b),intent(in),value :: mLayerSatHydCond_start,mLayerSatHydCond_end,mLayerSatHydCondMP_start,mLayerSatHydCondMP_end,iLayerSatHydCond_start,iLayerSatHydCond_end
   integer(i4b),intent(in) :: nSnow_(:),nLayers_(:)
-  integer(i4b),intent(in),value :: nSoil
+  integer(i4b),intent(in) :: nSoil(:)
   real(rkind),intent(in) :: k_soil(:,:), k_macropore(:,:)
   real(rkind),intent(in) :: compactedDepth(:), zScale_TOPMODEL(:)
   real(rkind),intent(inout) :: mLayerHeight_(0:,:), iLayerHeight_(0:,:),mLayerDepth_(:,:)
   integer(i4b),intent(inout) :: layerType_(:,:)
   real(rkind),intent(in) :: rootScaleFactor1(:),rootScaleFactor2(:),rootingDepth(:),rootDistExp(:)
-  real(rkind),intent(inout) :: scalarAquiferRootFrac_(:)
+  real(rkind),intent(inout) :: scalarAquiferRootFrac_(:,:)
   real(rkind),intent(inout) :: mLayerRootDensity_(:,:)
-  real(rkind),intent(inout) :: scalarSWE_(:)
+  real(rkind),intent(inout) :: scalarSWE_(:,:)
   real(rkind),intent(inout) :: mLayerVolFracLiq_(:,:), mLayerVolFracIce_(:,:)
   real(rkind),intent(in) :: vGn_alpha(:,:), theta_res(:,:), theta_sat(:,:)
   real(rkind) :: mLayerTemp_(:,:), mLayerEnthTemp_(:,:),mLayerEnthalpy_(:,:)
   real(rkind) :: temperature_(:,:,:),psiLiq_int_(:,:,:),deriv2_(:,:,:)
   real(rkind) :: mLayerMatricHead_(:,:), soil_dens_intr_(:,:)
   real(rkind),intent(in) :: snowfrz_scale_(:)
-  real(rkind) :: scalarCanairTemp_(:),scalarCanairEnthalpy_(:)
+  real(rkind) :: scalarCanairTemp_(:,:),scalarCanairEnthalpy_(:,:)
     real(rkind) :: heightCanopyTop_(:),heightCanopyBottom_(:)
     real(rkind) :: specificHeatVeg_(:),maxMassVegetation_(:)
-    real(rkind) :: scalarCanopyTemp_(:),scalarCanopyEnthTemp_(:),scalarCanopyEnthalpy_(:),scalarCanopyIce_(:),scalarCanopyLiq_(:)
-  real(rkind) :: scalarSnowAlbedo_(:), albedoMax_(:), albedoMinWinter_(:)
+    real(rkind) :: scalarCanopyTemp_(:,:),scalarCanopyEnthTemp_(:,:),scalarCanopyEnthalpy_(:,:),scalarCanopyIce_(:,:),scalarCanopyLiq_(:,:)
+  real(rkind) :: scalarSnowAlbedo_(:,:), albedoMax_(:), albedoMinWinter_(:)
   real(rkind) :: spectralSnowAlbedoDiffuse(:,:)
   real(rkind) :: albedoMaxVisible_(:), albedoMinVisible_(:), albedoMaxNearIR_(:), albedoMinNearIR_(:)
+  real(rkind) :: Fcapil(:)
 
   logical(lgt) :: checkEnthalpy,use_lookup
   real(rkind) :: aquifer_start
   integer(i4b) :: iGRU
+  integer(i4b) :: err,status
   iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
   if (iGRU .gt. nGRU) return
 
@@ -286,19 +311,25 @@ end do
  use_lookup    = .false.
  if(nrgConserv .ne. closedForm) checkEnthalpy = .true. ! check enthalpy either for mixed form energy equation or enthalpy state variable
  if(nrgConserv==enthalpyFormLU) use_lookup = .true.    ! use lookup tables for soil temperature-enthalpy instead of analytical solution
-  call check_icond(checkEnthalpy,no_icond_enth,use_lookup,mLayerDepth_(:,iGRU),iLayerHeight_(:,iGRU),nLayers_(iGRU),nSnow_(iGRU),&
-  scalarSWE_,mLayerVolFracLiq_(:,iGRU),mLayerVolFracIce_(:,iGRU),layerType_(:,iGRU),&
-  vGn_n(:,iGRU),vGn_alpha(:,iGRU),theta_res(:,iGRU),theta_sat(:,iGRU),&
-  mLayerTemp_(:,iGRU),mLayerEnthTemp_(:,iGRU),mLayerEnthalpy_(:,iGRU),&
-  temperature_(:,:,iGRU),psiLiq_int_(:,:,iGRU),deriv2_(:,:,iGRU),&
-  mLayerMatricHead_(:,iGRU),soil_dens_intr_(:,iGRU),snowfrz_scale_(iGRU),&
-  scalarCanairTemp_,scalarCanairEnthalpy_,&
-  heightCanopyTop_,heightCanopyBottom_,&
-  specificHeatVeg_,maxMassVegetation_,&
-  scalarCanopyTemp_,scalarCanopyEnthTemp_,scalarCanopyEnthalpy_,scalarCanopyIce_,scalarCanopyLiq_,&
-  scalarSnowAlbedo_,albedoMax_,albedoMinWinter_,&
-  spectralSnowAlbedoDiffuse(:,iGRU),albedoMaxVisible_,&
-  albedoMinVisible_,albedoMaxNearIR_,albedoMinNearIR_)
+  call check_icond(scalarSnowAlbedo_(1,iGRU),spectralSnowAlbedoDiffuse(:,iGRU),scalarCanairTemp_(1,iGRU),&
+  scalarCanairEnthalpy_(1,iGRU),scalarCanopyTemp_(1,iGRU),scalarCanopyEnthalpy_(1,iGRU),scalarCanopyLiq_(1,iGRU),scalarCanopyIce_(1,iGRU),&
+  mLayerTemp_(:,iGRU),mLayerEnthalpy_(:,iGRU),mLayerVolFracLiq_(:,iGRU),mLayerVolFracIce_(:,iGRU),mLayerMatricHead_(:,iGRU),scalarSWE_(1,iGRU),&
+  mLayerDepth_(:,iGRU),iLayerHeight_(:,iGRU),&
+  scalarCanopyEnthTemp_(1,iGRU),mLayerEnthTemp_(:,iGRU),&
+                        albedoMax_(iGRU), albedoMinWinter_(iGRU), &
+                        albedoMaxVisible_(iGRU), albedoMinVisible_(iGRU), &
+                        albedoMaxNearIR_(iGRU), albedoMinNearIR_(iGRU), &
+                        heightCanopyTop_(iGRU), heightCanopyBottom_(iGRU), &
+                        specificHeatVeg_(iGRU), maxMassVegetation_(iGRU), &
+                        soil_dens_intr_(:,iGRU), vGn_alpha(:,iGRU), vGn_n(:,iGRU), theta_sat(:,iGRU), theta_res(:,iGRU), &
+                        snowfrz_scale_(iGRU), FCapil(iGRU), &
+                        layerType_(:,iGRU), &
+                        nLayers_(iGRU),nSnow_(iGRU), &
+                        temperature_(:,:,iGRU),psiLiq_int_(:,:,iGRU),deriv2_(:,:,iGRU), &
+                        checkEnthalpy,                 & ! intent(in):    flag if to check enthalpy for consistency
+                        no_icond_enth,                 & ! intent(in):    flag that enthalpy not in initial conditions
+                        use_lookup,                    & ! intent(in):    flag to use the lookup table for soil enthalpy                             
+                        err,status)
 
 
   ! *****************************************************************************
@@ -312,12 +343,12 @@ end do
      ! calculate vertical distribution of root density
    call rootDensty(rootProfil,groundwatr,&
   rootScaleFactor1(iGRU),rootScaleFactor2(iGRU),rootingDepth(iGRU),rootDistExp(iGRU),&
-  nSnow_(iGRU),nSoil,nLayers_(iGRU),iLayerHeight_(:,iGRU),&
-  scalarAquiferRootFrac_(iGRU),mLayerRootDensity_(:,iGRU))
+  nSnow_(iGRU),nSoil(iGRU),nLayers_(iGRU),iLayerHeight_(:,iGRU),&
+  scalarAquiferRootFrac_(1,iGRU),mLayerRootDensity_(:,iGRU))
 
      ! calculate saturated hydraulic conductivity in each soil layer
    call satHydCond(hc_profile,k_soil(:,iGRU), k_macropore(:,iGRU), compactedDepth(iGRU),zScale_TOPMODEL(iGRU),&
-  nSnow_(iGRU),nSoil,nLayers_(iGRU),&
+  nSnow_(iGRU),nSoil(iGRU),nLayers_(iGRU),&
   mLayerHeight_(:,iGRU),iLayerHeight_(:,iGRU),&
   flux_data(mLayerSatHydCondMP_start:mLayerSatHydCondMP_end,iGRU),flux_data(mLayerSatHydCond_start:mLayerSatHydCond_end,iGRU),flux_data(iLayerSatHydCond_start:iLayerSatHydCond_end,iGRU))
 
@@ -357,14 +388,14 @@ end do
 
    ! the basin-average aquifer storage is not used if the groundwater is included in the local column
    case(localColumn)
-    basin__AquiferStorage_(iGRU) = 0._rkind ! set to zero to be clear that there is no basin-average aquifer storage in this configuration
-    if(aquiferIni==emptyStart) scalarAquiferStorage_(iGRU) = aquifer_start ! leave at initialized values if fullStart
+    basin__AquiferStorage_(1,iGRU) = 0._rkind ! set to zero to be clear that there is no basin-average aquifer storage in this configuration
+    if(aquiferIni==emptyStart) scalarAquiferStorage_(1,iGRU) = aquifer_start ! leave at initialized values if fullStart
 
    ! the local column aquifer storage is not used if the groundwater is basin-average
    ! (i.e., where multiple HRUs drain to a basin-average aquifer)
    case(singleBasin)
-    basin__AquiferStorage_(iGRU) = aquifer_start 
-     scalarAquiferStorage_(iGRU) = 0._rkind  ! set to zero to be clear that there is no local aquifer storage in this configuration
+    basin__AquiferStorage_(1,iGRU) = aquifer_start 
+     scalarAquiferStorage_(1,iGRU) = 0._rkind  ! set to zero to be clear that there is no local aquifer storage in this configuration
 
   end select  ! groundwater option
 ! end do

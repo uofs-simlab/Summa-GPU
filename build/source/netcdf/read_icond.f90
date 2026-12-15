@@ -19,7 +19,7 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module read_icond_module
-USE nrtype
+use nr_type
 USE netcdf
 USE globalData,only: ixHRUfile_min,ixHRUfile_max
 USE globalData,only: nTimeDelay   ! number of hours in the time delay histogram
@@ -42,7 +42,7 @@ contains
  subroutine read_icond_nlayers(iconFile,nGRU,indx_meta,err,message)
  ! --------------------------------------------------------------------------------------------------------
  ! modules
- USE nrtype
+ use nr_type
  USE var_lookup,only:iLookINDEX                        ! variable lookup structure
  USE globalData,only:gru_struc                         ! gru-hru mapping structures
  USE globalData,only:startGRU                          ! index of first gru for parallel runs
@@ -148,7 +148,7 @@ contains
                        err,message)                     ! intent(out):   error control
  ! --------------------------------------------------------------------------------------------------------
  ! modules
- USE nrtype
+ use nr_type
  USE var_lookup,only:iLookVarType                       ! variable lookup structure
  USE var_lookup,only:iLookPROG                          ! variable lookup structure
  USE var_lookup,only:iLookPARAM                         ! variable lookup structure
@@ -168,7 +168,7 @@ contains
  USE data_types,only:var_dlength                        ! double precision structure for a single HRU
  USE data_types,only:var_info                           ! metadata
  USE get_ixName_module,only:get_varTypeName             ! to access type strings for error messages
- USE updatState_module,only:updateSoil                  ! update soil states
+ USE updatState_module,only:updatSoil                  ! update soil states
  use device_data_types
 
  implicit none
@@ -177,10 +177,10 @@ contains
  ! dummies
  character(*)           ,intent(in)     :: iconFile                 ! name of netcdf file containing the initial conditions
  integer(i4b)           ,intent(in)     :: nGRU                     ! number of grouped response units in simulation domain
- type(mpar_data_device),intent(in)     :: mparData                 ! model parameters
- type(prog_data_device),intent(inout)  :: progData                 ! model prognostic variables
- type(bvar_data_device)    ,intent(inout)  :: bvarData                 ! model basin (GRU) variables
- type(indx_data_device)   ,intent(inout)  :: indxData                 ! model indices
+ type(var_dlength_device),intent(in)     :: mparData                 ! model parameters
+ type(var_dlength_device),intent(inout)  :: progData                 ! model prognostic variables
+ type(var_dlength_device)    ,intent(inout)  :: bvarData                 ! model basin (GRU) variables
+ type(var_ilength_device)   ,intent(inout)  :: indxData                 ! model indices
  logical                ,intent(out)    :: no_icond_enth            ! flag that enthalpy variables are not in the file
  integer(i4b)           ,intent(out)    :: err                      ! error code
  character(*)           ,intent(out)    :: message                  ! returned error message
@@ -304,60 +304,63 @@ contains
     select case (prog_meta(iVar)%varType)
      case (iLookVarType%scalarv)
       select case(iVar)
-     case(iLookPROG%dt_init); progData%dt_init = varData(ixFile,1)
-     case(iLookPROG%scalarCanopyIce); progData%scalarCanopyIce(iGRU) = varData(ixFile,1)
-     case(iLookPROG%scalarCanopyLiq); progData%scalarCanopyLiq(iGRU) = varData(ixFile,1)
-     case(iLookPROG%scalarCanopyWat); progData%scalarCanopyWat(iGRU) = varData(ixFile,1)
-     case(iLookPROG%scalarCanairTemp); progData%scalarCanairTemp(iGRU) = varData(ixFile,1)
-     case(iLookPROG%scalarCanopyTemp); progData%scalarCanopyTemp(iGRU) = varData(ixFile,1)
-     case(iLookPROG%scalarSnowAlbedo); progData%scalarSnowAlbedo(iGRU) = varData(ixFile,1)
-     case(iLookPROG%scalarSnowDepth); progData%scalarSnowDepth(iGRU) = varData(ixFile,1)
-     case(iLookPROG%scalarSWE); progData%scalarSWE(iGRU) = varData(ixFile,1)
-     case(iLookPROG%scalarSfcMeltPond); progData%scalarSfcMeltPond(iGRU) = varData(ixFile,1)
-     case(iLookPROG%scalarCanairEnthalpy); progData%scalarCanairEnthalpy(iGRU) = varData(ixFile,1)
-     case(iLookPROG%scalarCanopyEnthalpy); progData%scalarCanopyEnthalpy(iGRU) = varData(ixFile,1)
-     case(iLookPROG%scalarAquiferStorage); progData%scalarAquiferStorage(iGRU) = varData(ixFile,1)
-     case(iLookPROG%scalarSurfaceTemp); progData%scalarSurfaceTemp(iGRU) = varData(ixFile,1)
+     case(iLookPROG%dt_init); progData%var(iVar)%dat(1,iGRU) = varData(ixFile,1)
+     case(iLookPROG%scalarCanopyIce); progData%var(iVar)%dat(1,iGRU) = varData(ixFile,1)
+     case(iLookPROG%scalarCanopyLiq); progData%var(iVar)%dat(1,iGRU) = varData(ixFile,1)
+     case(iLookPROG%scalarCanopyWat); progData%var(iVar)%dat(1,iGRU) = varData(ixFile,1)
+     case(iLookPROG%scalarCanairTemp); progData%var(iVar)%dat(1,iGRU) = varData(ixFile,1)
+     case(iLookPROG%scalarCanopyTemp); progData%var(iVar)%dat(1,iGRU) = varData(ixFile,1)
+     case(iLookPROG%scalarSnowAlbedo); progData%var(iVar)%dat(1,iGRU) = varData(ixFile,1)
+     case(iLookPROG%scalarSnowDepth); progData%var(iVar)%dat(1,iGRU) = varData(ixFile,1)
+     case(iLookPROG%scalarSWE); progData%var(iVar)%dat(1,iGRU) = varData(ixFile,1)
+     case(iLookPROG%scalarSfcMeltPond); progData%var(iVar)%dat(1,iGRU) = varData(ixFile,1)
+     case(iLookPROG%scalarCanairEnthalpy); progData%var(iLookPROG%scalarCanairEnthalpy)%dat(1,iGRU) = varData(ixFile,1)
+     case(iLookPROG%scalarCanopyEnthalpy); progData%var(iLookPROG%scalarCanopyEnthalpy)%dat(1,iGRU) = varData(ixFile,1)
+     case(iLookPROG%scalarAquiferStorage); progData%var(iVar)%dat(1,iGRU) = varData(ixFile,1)
+     case(iLookPROG%scalarSurfaceTemp); progData%var(iVar)%dat(1,iGRU) = varData(ixFile,1)
      end select
      case (iLookVarType%midSoil)
-      select case (iVar)
-     case(iLookPROG%spectralSnowAlbedoDiffuse); progData%spectralSnowAlbedoDiffuse(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
-     case(iLookPROG%mLayerTemp); progData%mLayerTemp(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
-     case(iLookPROG%mLayerVolFracIce); progData%mLayerVolFracIce(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
-     case(iLookPROG%mLayerVolFracLiq); progData%mLayerVolFracLiq(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
-     case(iLookPROG%mLayerVolFracWat); progData%mLayerVolFracWat(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
-     case(iLookPROG%mLayerMatricHead); progData%mLayerMatricHead(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
-     case(iLookPROG%mLayerEnthalpy); progData%mLayerEnthalpy(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
-     case(iLookPROG%mLayerDepth); progData%mLayerDepth(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
-     case(iLookPROG%mLayerHeight); progData%mLayerHeight(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
-     case(iLookPROG%iLayerHeight); progData%iLayerHeight(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
-     end select
+      progData%var(iVar)%dat(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
+   !    select case (iVar)
+   !   case(iLookPROG%spectralSnowAlbedoDiffuse); progData%spectralSnowAlbedoDiffuse(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
+   !   case(iLookPROG%mLayerTemp); progData%mLayerTemp(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
+   !   case(iLookPROG%mLayerVolFracIce); progData%var(iVar)%dat(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
+   !   case(iLookPROG%mLayerVolFracLiq); progData%var(iVar)%dat(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
+   !   case(iLookPROG%mLayerVolFracWat); progData%var(iVar)%dat(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
+   !   case(iLookPROG%mLayerMatricHead); progData%var(iVar)%dat(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
+   !   case(iLookPROG%mLayerEnthalpy); progData%var(iVar)%dat(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
+   !   case(iLookPROG%mLayerDepth); progData%var(iLookPROG%mLayerDepth)%dat(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
+   !   case(iLookPROG%mLayerHeight); progData%var(iLookPROG%mLayerHeight)%dat(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
+   !   case(iLookPROG%iLayerHeight); progData%var(iLookPROG%iLayerHeight)%dat(1:nSoil,iGRU) = varData(ixFile,1:nSoil)
+   !   end select
      case (iLookVarType%midToto)
-      select case (iVar)
-     case(iLookPROG%spectralSnowAlbedoDiffuse); progData%spectralSnowAlbedoDiffuse(1:nToto,iGRU) = varData(ixFile,1:nToto)
-     case(iLookPROG%mLayerTemp); progData%mLayerTemp(1:nToto,iGRU) = varData(ixFile,1:nToto)
-     case(iLookPROG%mLayerVolFracIce); progData%mLayerVolFracIce(1:nToto,iGRU) = varData(ixFile,1:nToto)
-     case(iLookPROG%mLayerVolFracLiq); progData%mLayerVolFracLiq(1:nToto,iGRU) = varData(ixFile,1:nToto)
-     case(iLookPROG%mLayerVolFracWat); progData%mLayerVolFracWat(1:nToto,iGRU) = varData(ixFile,1:nToto)
-     case(iLookPROG%mLayerMatricHead); progData%mLayerMatricHead(1:nToto,iGRU) = varData(ixFile,1:nToto)
-     case(iLookPROG%mLayerEnthalpy); progData%mLayerEnthalpy(1:nToto,iGRU) = varData(ixFile,1:nToto)
-     case(iLookPROG%mLayerDepth); progData%mLayerDepth(1:nToto,iGRU) = varData(ixFile,1:nToto)
-     case(iLookPROG%mLayerHeight); progData%mLayerHeight(1:nToto,iGRU) = varData(ixFile,1:nToto)
-     case(iLookPROG%iLayerHeight); progData%iLayerHeight(1:nToto,iGRU) = varData(ixFile,1:nToto)
-     end select
+      progData%var(iVar)%dat(1:nToto,iGRU) = varData(ixFile,1:nToto)
+   !    select case (iVar)
+   !   case(iLookPROG%spectralSnowAlbedoDiffuse); progData%spectralSnowAlbedoDiffuse(1:nToto,iGRU) = varData(ixFile,1:nToto)
+   !   case(iLookPROG%mLayerTemp); progData%mLayerTemp(1:nToto,iGRU) = varData(ixFile,1:nToto)
+   !   case(iLookPROG%mLayerVolFracIce); progData%mLayerVolFracIce(1:nToto,iGRU) = varData(ixFile,1:nToto)
+   !   case(iLookPROG%mLayerVolFracLiq); progData%mLayerVolFracLiq(1:nToto,iGRU) = varData(ixFile,1:nToto)
+   !   case(iLookPROG%mLayerVolFracWat); progData%mLayerVolFracWat(1:nToto,iGRU) = varData(ixFile,1:nToto)
+   !   case(iLookPROG%mLayerMatricHead); progData%mLayerMatricHead(1:nToto,iGRU) = varData(ixFile,1:nToto)
+   !   case(iLookPROG%mLayerEnthalpy); progData%mLayerEnthalpy(1:nToto,iGRU) = varData(ixFile,1:nToto)
+   !   case(iLookPROG%mLayerDepth); progData%var(iLookPROG%mLayerDepth)%dat(1:nToto,iGRU) = varData(ixFile,1:nToto)
+   !   case(iLookPROG%mLayerHeight); progData%var(iLookPROG%mLayerHeight)%dat(1:nToto,iGRU) = varData(ixFile,1:nToto)
+   !   case(iLookPROG%iLayerHeight); progData%var(iLookPROG%iLayerHeight)%dat(1:nToto,iGRU) = varData(ixFile,1:nToto)
+   !   end select
      case (iLookVarType%ifcToto)
-      select case (iVar)
-     case(iLookPROG%spectralSnowAlbedoDiffuse); progData%spectralSnowAlbedoDiffuse(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
-     case(iLookPROG%mLayerTemp); progData%mLayerTemp(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
-     case(iLookPROG%mLayerVolFracIce); progData%mLayerVolFracIce(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
-     case(iLookPROG%mLayerVolFracLiq); progData%mLayerVolFracLiq(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
-     case(iLookPROG%mLayerVolFracWat); progData%mLayerVolFracWat(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
-     case(iLookPROG%mLayerMatricHead); progData%mLayerMatricHead(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
-     case(iLookPROG%mLayerEnthalpy); progData%mLayerEnthalpy(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
-     case(iLookPROG%mLayerDepth); progData%mLayerDepth(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
-     case(iLookPROG%mLayerHeight); progData%mLayerHeight(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
-     case(iLookPROG%iLayerHeight); progData%iLayerHeight(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
-     end select
+      progData%var(iVar)%dat(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
+   !    select case (iVar)
+   !   case(iLookPROG%spectralSnowAlbedoDiffuse); progData%spectralSnowAlbedoDiffuse(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
+   !   case(iLookPROG%mLayerTemp); progData%mLayerTemp(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
+   !   case(iLookPROG%mLayerVolFracIce); progData%mLayerVolFracIce(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
+   !   case(iLookPROG%mLayerVolFracLiq); progData%mLayerVolFracLiq(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
+   !   case(iLookPROG%mLayerVolFracWat); progData%mLayerVolFracWat(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
+   !   case(iLookPROG%mLayerMatricHead); progData%mLayerMatricHead(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
+   !   case(iLookPROG%mLayerEnthalpy); progData%mLayerEnthalpy(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
+   !   case(iLookPROG%mLayerDepth); progData%var(iLookPROG%mLayerDepth)%dat(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
+   !   case(iLookPROG%mLayerHeight); progData%var(iLookPROG%mLayerHeight)%dat(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
+   !   case(iLookPROG%iLayerHeight); progData%var(iLookPROG%iLayerHeight)%dat(0:nToto,iGRU) = varData(ixFile,1:nToto+1)
+   !   end select
      case default
       print*, "unexpectedVariableType[name='"//trim(prog_meta(iVar)%varName)//"';type='"//trim(get_varTypeName(prog_meta(iVar)%varType))//"']"
       err=20; return
@@ -381,19 +384,27 @@ contains
   do iHRU = 1,gru_struc(iGRU)%hruCount
 
    ! save the number of layers
-   indxData%nSnow(iGRU)   = gru_struc(iGRU)%hruInfo(iHRU)%nSnow
-   indxData%nSoil   = gru_struc(iGRU)%hruInfo(iHRU)%nSoil
-   indxData%nLayers(iGRU) = gru_struc(iGRU)%hruInfo(iHRU)%nSnow + gru_struc(iGRU)%hruInfo(iHRU)%nSoil
+   indxData%var(iLookINDEX%nSnow)%dat(1,iGRU)   = gru_struc(iGRU)%hruInfo(iHRU)%nSnow
+   indxData%var(iLookINDEX%nSoil)%dat(1,iGRU)   = gru_struc(iGRU)%hruInfo(iHRU)%nSoil
+   indxData%var(iLookINDEX%nLayers)%dat(1,iGRU) = gru_struc(iGRU)%hruInfo(iHRU)%nSnow + gru_struc(iGRU)%hruInfo(iHRU)%nSoil
 
   end do
  end do
+ associate(nSnow => indxData%var(iLookINDEX%nSnow)%dat(1,:), &
+   nSoil => indxData%var(iLookINDEX%nSoil)%dat(1,:), &
+   albedoMax => mparData%var(iLookPARAM%albedoMax)%dat(1,:), &
+   vGn_alpha => mparData%var(iLookPARAM%vGn_alpha)%dat, &
+   vGn_n => mparData%var(iLookPARAM%vGn_n)%dat, &
+   theta_sat => mparData%var(iLookPARAM%theta_sat)%dat, &
+   theta_res => mparData%var(iLookPARAM%theta_res)%dat)
  call read_icond_corrections<<<blocks,threads>>>(nGRU,&
- progData%scalarSnowAlbedo,mparData%albedoMax_,progData%spectralSnowAlbedoDiffuse,&
- indxData%nSnow,indxData%nSoil,indxData%layerType,&
- progData%mLayerTemp,progData%mLayerMatricHead,&
- mparData%vGn_alpha_,mparData%vGn_n_,&
- mparData%theta_sat_,mparData%theta_res_,&
- progData%mLayerVolFracWat,progData%mLayerVolFracLiq,progData%mLayerVolFracIce)
+ progData%var(iLookPROG%scalarSnowAlbedo)%dat,albedoMax,progData%var(iLookPROG%spectralSnowAlbedoDiffuse)%dat,&
+ nSnow,nSoil,indxData%var(iLookINDEX%layerType)%dat,&
+ progData%var(iLookPROG%mLayerTemp)%dat,progData%var(iLookPROG%mLayerMatricHead)%dat,&
+ vGn_alpha,vGn_n,&
+ theta_sat,theta_res,&
+ progData%var(iLookPROG%mLayerVolFracWat)%dat,progData%var(iLookPROG%mLayerVolFracLiq)%dat,progData%var(iLookPROG%mLayerVolFracIce)%dat)
+ end associate
 
  ! --------------------------------------------------------------------------------------------------------
  ! (2) now get the basin variable(s)
@@ -454,8 +465,8 @@ contains
 
      ! put the data into data structures
       select case(iVar)
-      case(iLookBVAR%routingRunoffFuture); bvarData%routingRunoffFuture(:,iGRU) = varData((iGRU+startGRU-1),1:nTDH)
-      case(iLookBVAR%routingFractionFuture); bvarData%routingFractionFuture(:,iGRU) = varData((iGRU+startGRU-1),1:nTDH)
+      case(iLookBVAR%routingRunoffFuture); bvarData%var(iLookBVAR%routingRunoffFuture)%dat(:,iGRU) = varData((iGRU+startGRU-1),1:nTDH)
+      case(iLookBVAR%routingFractionFuture); bvarData%var(iLookBVAR%routingFractionFuture)%dat(:,iGRU) = varData((iGRU+startGRU-1),1:nTDH)
       end select
      ! check whether the first values is set to nf90_fill_double
 
@@ -475,18 +486,18 @@ contains
  end subroutine read_icond
  attributes(global) subroutine read_icond_corrections(nGRU,&
  scalarSnowAlbedo_,albedoMax_,spectralSnowAlbedoDiffuse_,&
- nSnow_,nSoil,layerType_,&
+ nSnow_,nSoil_,layerType_,&
  mLayerTemp_,mLayerMatricHead_,&
  vGn_alpha_,vGn_n_,&
  theta_sat_,theta_res_,&
  mLayerVolFracWat_,mLayerVolFracLiq_,mLayerVolFracIce_)
   USE globalData,only:iname_soil,iname_snow              ! named variables to describe the type of layer
-  USE updatState_module,only:updateSoil                  ! update soil states
+  USE updatState_module,only:updatSoil                  ! update soil states
 
   integer(i4b),intent(in),value :: nGRU
-  real(rkind) :: scalarSnowAlbedo_(:)
+  real(rkind) :: scalarSnowAlbedo_(:,:)
   real(rkind) :: albedoMax_(:), spectralSnowAlbedoDiffuse_(:,:)
-  integer(i4b),intent(in),value :: nSoil
+  integer(i4b),intent(in) :: nSoil_(:)
   integer(i4b),intent(in) :: nSnow_(:)
   integer(i4b),intent(inout) :: layerType_(:,:)
   real(rkind) :: mLayerTemp_(:,:),mLayerMatricHead_(:,:)
@@ -500,32 +511,32 @@ contains
   if (iGRU .gt. nGRU) return
 
      ! make sure snow albedo is not negative
-     if(scalarSnowAlbedo_(iGRU) < 0._rkind)then
-      scalarSnowAlbedo_(iGRU) = albedoMax_(iGRU)
+     if(scalarSnowAlbedo_(1,iGRU) < 0._rkind)then
+      scalarSnowAlbedo_(1,iGRU) = albedoMax_(iGRU)
      endif
 
      ! initialize the spectral albedo
-     spectralSnowAlbedoDiffuse_(:,iGRU) = scalarSnowAlbedo_(iGRU)
+     spectralSnowAlbedoDiffuse_(:,iGRU) = scalarSnowAlbedo_(1,iGRU)
 
   ! --------------------------------------------------------------------------------------------------------
  ! (2) set number of layers
  ! --------------------------------------------------------------------------------------------------------
    ! set layer type
    layerType_(1:nSnow_(iGRU),iGRU) = iname_snow
-   layerType_(nSnow_(iGRU)+1:(nSnow_(iGRU)+nSoil),iGRU) = iname_soil
+   layerType_(nSnow_(iGRU)+1:(nSnow_(iGRU)+nSoil_(iGRU)),iGRU) = iname_soil
 
 
   ! --------------------------------------------------------------------------------------------------------
  ! (3) update soil layers (diagnostic variables)
  ! --------------------------------------------------------------------------------------------------------
    ! loop through soil layers
-   do iLayer = 1,nSoil
+   do iLayer = 1,nSoil_(iGRU)
 
     ! get layer in the total vector
     jLayer = iLayer+nSnow_(iGRU)
 
     ! update soil layers
-    call updateSoil(&
+    call updatSoil(&
                     ! input
                     mLayerTemp_(jLayer,iGRU),& ! intent(in): temperature vector (K)
                     mLayerMatricHead_(iLayer,iGRU),& ! intent(in): matric head (m)

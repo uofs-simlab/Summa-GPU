@@ -23,7 +23,7 @@ MODULE summa_type
 ! *****************************************************************************
 ! * higher-level derived data types
 ! *****************************************************************************
-USE nrtype          ! variable types, etc.
+use nr_type          ! variable types, etc.
 USE data_types,only:&
                     ! no spatial dimension
                     var_i,               & ! x%var(:)            (i4b)
@@ -60,30 +60,30 @@ type, public :: summa1_type_dec
     type(zLookup_device)             :: lookupStruct               ! x%gru(:)%hru(:)%z(:)%var(:)%lookup(:) -- lookup tables
     
     ! define the statistics structures
-    type(forc_stat_device)           :: forcStat                   ! x%gru(:)%hru(:)%var(:)%dat -- model forcing data
-    type(prog_stat_device)           :: progStat                   ! x%gru(:)%hru(:)%var(:)%dat -- model prognostic (state) variables
-    type(diag_stat_device)           :: diagStat                   ! x%gru(:)%hru(:)%var(:)%dat -- model diagnostic variables
-    type(flux_stat_device)           :: fluxStat                   ! x%gru(:)%hru(:)%var(:)%dat -- model fluxes
-    type(indx_stat_device)           :: indxStat                   ! x%gru(:)%hru(:)%var(:)%dat -- model indices
-    type(bvar_stat_device)           :: bvarStat                   ! x%gru(:)%var(:)%dat        -- basin-average variabl
+    type(var_dlength_device_stat)           :: forcStat                   ! x%gru(:)%hru(:)%var(:)%dat -- model forcing data
+    type(var_dlength_device_stat)           :: progStat                   ! x%gru(:)%hru(:)%var(:)%dat -- model prognostic (state) variables
+    type(var_dlength_device_stat)           :: diagStat                   ! x%gru(:)%hru(:)%var(:)%dat -- model diagnostic variables
+    type(var_dlength_device_stat)           :: fluxStat                   ! x%gru(:)%hru(:)%var(:)%dat -- model fluxes
+    type(var_dlength_device_stat)           :: indxStat                   ! x%gru(:)%hru(:)%var(:)%dat -- model indices
+    type(var_dlength_device_stat)           :: bvarStat                   ! x%gru(:)%var(:)%dat        -- basin-average variabl
 
     ! define the primary data structures (scalars)
     type(var_i)                      :: timeStruct                 ! x%var(:)                   -- model time data
-    type(forc_data_device)           :: forcStruct                 ! x%gru(:)%hru(:)%var(:)     -- model forcing data
-    type(attr_data_device)           :: attrStruct                 ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
-    type(type_data_device)           :: typeStruct                 ! x%gru(:)%hru(:)%var(:)     -- local classification of soil veg etc. for each HRU
+    type(var_d_device)           :: forcStruct                 ! x%gru(:)%hru(:)%var(:)     -- model forcing data
+    type(var_d_device)           :: attrStruct                 ! x%gru(:)%hru(:)%var(:)     -- local attributes for each HRU
+    type(var_i_device)           :: typeStruct                 ! x%gru(:)%hru(:)%var(:)     -- local classification of soil veg etc. for each HRU
     type(gru_hru_int8)               :: idStruct                   ! x%gru(:)%hru(:)%var(:)     --
 
     ! define the primary data structures (variable length vectors)
-    type(indx_data_device)           :: indxStruct                 ! x%gru(:)%hru(:)%var(:)%dat -- model indices
-    type(mpar_data_device)           :: mparStruct                 ! x%gru(:)%hru(:)%var(:)%dat -- model parameters
-    type(prog_data_device)           :: progStruct                 ! x%gru(:)%hru(:)%var(:)%dat -- model prognostic (state) variables
-    type(diag_data_device)           :: diagStruct                 ! x%gru(:)%hru(:)%var(:)%dat -- model diagnostic variables
-    type(flux_data_device)           :: fluxStruct                 ! x%gru(:)%hru(:)%var(:)%dat -- model fluxes
+    type(var_ilength_device)           :: indxStruct                 ! x%gru(:)%hru(:)%var(:)%dat -- model indices
+    type(var_dlength_device)           :: mparStruct                 ! x%gru(:)%hru(:)%var(:)%dat -- model parameters
+    type(var_dlength_device)           :: progStruct                 ! x%gru(:)%hru(:)%var(:)%dat -- model prognostic (state) variables
+    type(var_dlength_device)           :: diagStruct                 ! x%gru(:)%hru(:)%var(:)%dat -- model diagnostic variables
+    type(var_dlength_index_device)   :: fluxStruct                 ! x%gru(:)%hru(:)%var(:)%dat -- model fluxes
 
     ! define the basin-average structures
-    type(bpar_data_device)           :: bparStruct                 ! x%gru(:)%var(:)            -- basin-average parameters
-    type(bvar_data_device)           :: bvarStruct                 ! x%gru(:)%var(:)%dat        -- basin-average variables
+    type(var_d_device)           :: bparStruct                 ! x%gru(:)%var(:)            -- basin-average parameters
+    type(var_dlength_device)           :: bvarStruct                 ! x%gru(:)%var(:)%dat        -- basin-average variables
 
     ! define the ancillary data structures
     type(gru_hru_double)             :: dparStruct                 ! x%gru(:)%hru(:)%var(:)     -- default model parameters

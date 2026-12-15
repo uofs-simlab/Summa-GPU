@@ -48,10 +48,10 @@ contains
  ! * desired modules
  ! ---------------------------------------------------------------------------------------
  ! data types
- USE nrtype                                                     ! variable types, etc.
+ USE nr_type                                                     ! variable types, etc.
  USE summa_type, only:summa1_type_dec                           ! master summa data type
  ! subroutines and functions
- USE nr_utility_module,only:indexx                              ! sort vectors in ascending order
+ use nr_utils_module,only:indexx                              ! sort vectors in ascending order
  USE vegPhenlgy_module,only:vegPhenlgy                          ! module to compute vegetation phenology
  USE run_oneGRU_module,only:run_oneGRU                          ! module to run for one GRU
  USE time_utils_module,only:elapsedSec                          ! calculate the elapsed time
@@ -63,6 +63,8 @@ contains
  use initialize_device
  use device_data_types
  use globalData,only:minExpLogHgtFac,urbanVegCategory
+ use var_lookup,only:iLookPROG
+  use var_lookup,only:iLookTYPE,iLookATTR,iLookPARAM
 
  ! ---------------------------------------------------------------------------------------
  ! * variables
@@ -82,15 +84,6 @@ contains
  logical(lgt)                          :: computeVegFluxFlag    ! flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
  real(rkind)                           :: notUsed_canopyDepth   ! NOT USED: canopy depth (m)
  real(rkind)                           :: notUsed_exposedVAI    ! NOT USED: exposed vegetation area index (m2 m-2)
-!  type(prog_data_device) :: progStruct_d
-!  type(flux_data_device) :: fluxStruct_d
-!  type(diag_data_device) :: diagStruct_d
-!  type(bvar_data_device) :: bvarStruct_d
-!   type(decisions_device) :: decisions
-! type(veg_parameters) :: veg_param
-! type(veg_param_tables) :: veg_tables
-! type(indx_data_device) :: indxStruct_d
-! integer(i4b),device,allocatable :: computeVegFlux_d(:)
   type(dim3) :: blocks,threads
     threads = dim3(128,1,1)
   blocks = dim3(summa1_struc%nGRU/128+1,1,1)
@@ -134,16 +127,22 @@ contains
  ! *******************************************************************************************
  ! if computeVegFlux changes, then the number of state variables changes, and we need to reorganize the data structures
  if(modelTimeStep==1)then
-    call initialize_computeVegFlux_kernel<<<blocks,threads>>>(nGRU,indxStruct%nSnow, decisions%bcUpprTdyn,decisions%bcUpprSoiH,&
+  associate(nSnow => indxStruct%var(iLookINDEX%nSnow)%dat(1,:), &
+    heightCanopyTop => mparStruct%var(iLookPARAM%heightCanopyTop)%dat(1,:), &
+    heightCanopyBottom => mparStruct%var(iLookPARAM%heightCanopyBottom)%dat(1,:), &
+    z0Snow => mparStruct%var(iLookPARAM%z0Snow)%dat(1,:), &
+    z0Soil => mparStruct%var(iLookPARAM%z0Soil)%dat(1,:))
+    call initialize_computeVegFlux_kernel<<<blocks,threads>>>(nGRU,nSnow, decisions%bcUpprTdyn,decisions%bcUpprSoiH,&
 fracJulDay,yearLength,&
-typeStruct%vegTypeIndex,attrStruct%latitude,&
-mparStruct%z0Snow_,mparStruct%z0Soil_,mparStruct%heightCanopyTop_,mparStruct%heightCanopyBottom_,&
-progStruct%scalarSnowDepth,progStruct%scalarCanopyTemp,progStruct%scalarCanopyLiq,&
-diagStruct%scalarRootZoneTemp,diagStruct%scalarLAI,diagStruct%scalarSAI,&
-diagStruct%scalarExposedLAI,diagStruct%scalarExposedSAI,&
-diagStruct%scalarGrowingSeasonIndex,diagStruct%scalarGroundSnowFraction, &
+typeStruct%var(iLookTYPE%vegTypeIndex)%dat,attrStruct%var(iLookATTR%latitude)%dat,&
+z0Snow,z0Soil,heightCanopyTop,heightCanopyBottom,&
+progStruct%var(iLookPROG%scalarSnowDepth)%dat,progStruct%var(iLookPROG%scalarCanopyTemp)%dat,progStruct%var(iLookPROG%scalarCanopyLiq)%dat,&
+diagStruct%var(iLookDIAG%scalarRootZoneTemp)%dat,diagStruct%var(iLookDIAG%scalarLAI)%dat,diagStruct%var(iLookDIAG%scalarSAI)%dat,&
+diagStruct%var(iLookDIAG%scalarExposedLAI)%dat,diagStruct%var(iLookDIAG%scalarExposedSAI)%dat,&
+diagStruct%var(iLookDIAG%scalarGrowingSeasonIndex)%dat,diagStruct%var(iLookDIAG%scalarGroundSnowFraction)%dat, &
 veg_param%dveg,veg_param%iswater,veg_param%isbarren,veg_param%issnow,&
 veg_param%hvt_,veg_param%hvb_,veg_param%laim_,veg_param%saim_,veg_param%tmin,urbanVegCategory,minExpLogHgtFac, computeVegFlux)
+end associate
  end if  ! if the first time step
 
  ! ****************************************************************************
@@ -254,7 +253,7 @@ scalarExposedLAI,scalarExposedSAI,&
 scalarGrowingSeasonIndex,scalarGroundSnowFraction, &
 dveg,iswater,isbarren,issnow,&
 hvt,hvb,laim,saim,tmin,urbanVegCategory,minExpLogHgtFac, computeVegFlux)
-  USE nrtype                                                     ! variable types, etc.
+  USE nr_type                                                     ! variable types, etc.
 
   integer(i4b),intent(in),value :: nGRU
  integer(i4b),intent(in) :: nSnow(:), bcUpprTdyn,bcUpprSoiH
@@ -263,10 +262,10 @@ hvt,hvb,laim,saim,tmin,urbanVegCategory,minExpLogHgtFac, computeVegFlux)
  integer(i4b),intent(in) :: vegTypeIndex(:)
  real(rkind),intent(in) :: latitude(:)
  real(rkind),intent(in) :: z0Snow(:),z0Soil(:),heightCanopyTop(:),heightCanopyBottom(:)
- real(rkind),intent(inout) :: scalarSnowDepth(:),scalarCanopyTemp(:),scalarCanopyLiq(:)
- real(rkind),intent(inout) :: scalarRootZoneTemp(:),scalarLAI(:),scalarSAI(:)
- real(rkind),intent(inout) :: scalarExposedLAI(:),scalarExposedSAI(:)
- real(rkind),intent(inout) :: scalarGrowingSeasonIndex(:),scalarGroundSnowFraction(:)
+ real(rkind),intent(inout) :: scalarSnowDepth(:,:),scalarCanopyTemp(:,:),scalarCanopyLiq(:,:)
+ real(rkind),intent(inout) :: scalarRootZoneTemp(:,:),scalarLAI(:,:),scalarSAI(:,:)
+ real(rkind),intent(inout) :: scalarExposedLAI(:,:),scalarExposedSAI(:,:)
+ real(rkind),intent(inout) :: scalarGrowingSeasonIndex(:,:),scalarGroundSnowFraction(:,:)
  integer(i4b),intent(in) :: dveg,iswater,isbarren,issnow
  integer(i4b),intent(in),value :: urbanVegCategory
  real(rkind),intent(in) :: hvt(:,:),hvb(:,:),laim(:,:,:),saim(:,:,:),tmin(:)
@@ -281,10 +280,10 @@ integer(i4b),intent(inout) :: computeVegFlux(:)
 fracJulDay,yearLength,&
 vegTypeIndex(iGRU),latitude(iGRU),&
 z0Snow(iGRU),z0Soil(iGRU),heightCanopyTop(iGRU),heightCanopyBottom(iGRU),&
-scalarSnowDepth(iGRU),scalarCanopyTemp(iGRU),scalarCanopyLiq(iGRU),&
-scalarRootZoneTemp(iGRU),scalarLAI(iGRU),scalarSAI(iGRU),&
-scalarExposedLAI(iGRU),scalarExposedSAI(iGRU),&
-scalarGrowingSeasonIndex(iGRU),scalarGroundSnowFraction(iGRU), &
+scalarSnowDepth(1,iGRU),scalarCanopyTemp(1,iGRU),scalarCanopyLiq(1,iGRU),&
+scalarRootZoneTemp(1,iGRU),scalarLAI(1,iGRU),scalarSAI(1,iGRU),&
+scalarExposedLAI(1,iGRU),scalarExposedSAI(1,iGRU),&
+scalarGrowingSeasonIndex(1,iGRU),scalarGroundSnowFraction(1,iGRU), &
 dveg,iswater,isbarren,issnow,&
 hvt(:,iGRU),hvb(:,iGRU),laim(:,:,iGRU),saim(:,:,iGRU),tmin,urbanVegCategory,minExpLogHgtFac, computeVegFlux(iGRU))
 end subroutine
@@ -300,7 +299,7 @@ scalarGrowingSeasonIndex,scalarGroundSnowFraction, &
 dveg,iswater,isbarren,issnow,&
 hvt,hvb,laim,saim,tmin,urbanVegCategory,minExpLogHgtFac, computeVegFlux)
  USE vegPhenlgy_module,only:vegPhenlgy_d                          ! module to compute vegetation phenology
- use nrtype
+ use nr_type
 
  integer(i4b),intent(in) :: nSnow, bcUpprTdyn,bcUpprSoiH
  real(rkind),intent(in) :: fracJulDay

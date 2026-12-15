@@ -23,7 +23,7 @@ program summa_driver
 
   ! * module access *
   ! data types
-  USE nrtype                                                  ! variable types, etc.
+  USE nr_type                                                 ! variable types, etc.
   USE summa_type, only: summa1_type_dec                       ! master summa data type
   ! subroutines and functions: model setup
   USE summa_init, only: summa_initialize                      ! used to allocate/initialize summa data structures
@@ -39,7 +39,6 @@ program summa_driver
   ! global data
   USE globalData, only: numtim                                ! number of model time steps
   USE globalData, only: print_step_freq
- USE globalData,only:gru_struc                               ! gru-hru mapping structures
 
   ! OpenWQ coupling
 #ifdef OPENWQ_ACTIVE
@@ -48,9 +47,7 @@ program summa_driver
   USE summa_openwq,only:openwq_run_space_step
   USE summa_openwq,only:openwq_run_time_end
 #endif
-use initialize_device,only:finalize_device_indx_data,finalize_device_prog_data,allocate_device_decisions,finalize_device_indx_data
-use initialize_device,only:deallocate_device_flux_data,deallocate_device_indx_data,deallocate_device_prog_data
-use cudafor
+
   implicit none
 
   ! * driver variables *
@@ -76,7 +73,6 @@ use cudafor
 contains
 
   subroutine initialize_summa_driver
-    use initialize_device
    ! *** Initial operations for SUMMA driver program ***
 
    ! allocate space for the master summa structure
@@ -102,13 +98,11 @@ contains
   end subroutine initialize_summa_driver
 
   subroutine update_summa_driver
-    use initialize_device
-    integer(i4b) :: iGRU
    ! *** Update operations for SUMMA driver program ***
 
    ! loop through time
    do modelTimeStep=1,numtim
-
+ 
      ! read model forcing data
      call summa_readForcing(modelTimeStep, summa1_struc(n), err, message)
      call handle_err(err, message)
@@ -128,7 +122,7 @@ contains
 #ifdef OPENWQ_ACTIVE
      call openwq_run_space_step(summa1_struc(n)) ! Passing fluxes to openWQ
 #endif
-
+ 
      ! write the model output
      call summa_writeOutputFiles(modelTimeStep, summa1_struc(n), err, message)
      call handle_err(err, message)
@@ -138,7 +132,6 @@ contains
 #endif
  
    end do  ! end looping through time
-
   end subroutine update_summa_driver
 
   subroutine finalize_summa_driver

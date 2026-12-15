@@ -19,7 +19,7 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module netcdf_util_module
-USE nrtype
+use nr_type
 USE netcdf
 implicit none
 private

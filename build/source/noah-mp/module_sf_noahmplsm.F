@@ -1,6 +1,10 @@
 module noahmp_globals
-  USE nrtype
-
+  USE nr_type
+#ifdef _CUDA
+#define HDATTR attributes(host,device)
+#else
+#define HDATTR
+#endif
   ! Maybe most of these can be moved to a REDPRM use statement?
   ! MPC -- yes, all of these variables can be local to REDPRM (see additional comments)
   use module_sf_noahlsm, only: &
@@ -58,12 +62,12 @@ module noahmp_globals
 !------------------------------------------------------------------------------------------!
 ! From the VEGPARM.TBL tables, as functions of vegetation category.
 !------------------------------------------------------------------------------------------!
-  ! INTEGER :: NROOT        !rooting depth [as the number of layers] ( Assigned in REDPRM )
-  ! REAL(rkind)    :: RGL          !parameter used in radiation stress function ( Assigned in REDPRM )
-  ! REAL(rkind)    :: RSMIN        !minimum Canopy Resistance [s/m] ( Assigned in REDPRM )
-  ! REAL(rkind)    :: HS           !parameter used in vapor pressure deficit function ( Assigned in REDPRM )
-  ! REAL(rkind)    :: RSMAX        !maximum stomatal resistance ( Assigned in REDPRM )
-  ! REAL(rkind)    :: TOPT         !optimum transpiration air temperature.
+  INTEGER :: NROOT        !rooting depth [as the number of layers] ( Assigned in REDPRM )
+  REAL(rkind)    :: RGL          !parameter used in radiation stress function ( Assigned in REDPRM )
+  REAL(rkind)    :: RSMIN        !minimum Canopy Resistance [s/m] ( Assigned in REDPRM )
+  REAL(rkind)    :: HS           !parameter used in vapor pressure deficit function ( Assigned in REDPRM )
+  REAL(rkind)    :: RSMAX        !maximum stomatal resistance ( Assigned in REDPRM )
+  REAL(rkind)    :: TOPT         !optimum transpiration air temperature.
 
   ! MPC change: make variables private for a given thread
   !$omp threadprivate(NROOT, RGL, RSMIN, HS, RSMAX, TOPT)
@@ -71,17 +75,17 @@ module noahmp_globals
 !------------------------------------------------------------------------------------------!
 ! From the SOILPARM.TBL tables, as functions of soil category.
 !------------------------------------------------------------------------------------------!
-  ! REAL(rkind)    :: BEXP         !B parameter ( Assigned in REDPRM )
-  ! REAL(rkind)    :: SMCDRY       !dry soil moisture threshold where direct evap from top
-  !                         !layer ends (volumetric) ( Assigned in REDPRM )
-  ! REAL(rkind)    :: F1           !soil thermal diffusivity/conductivity coef ( Assigned in REDPRM )
-  ! REAL(rkind)    :: SMCMAX       !porosity, saturated value of soil moisture (volumetric)
-  ! REAL(rkind)    :: SMCREF       !reference soil moisture (field capacity) (volumetric) ( Assigned in REDPRM )
-  ! REAL(rkind)    :: PSISAT       !saturated soil matric potential ( Assigned in REDPRM )
-  ! REAL(rkind)    :: DKSAT        !saturated soil hydraulic conductivity ( Assigned in REDPRM )
-  ! REAL(rkind)    :: DWSAT        !saturated soil hydraulic diffusivity ( Assigned in REDPRM )
-  ! REAL(rkind)    :: SMCWLT       !wilting point soil moisture (volumetric) ( Assigned in REDPRM )
-  ! REAL(rkind)    :: QUARTZ       !soil quartz content ( Assigned in REDPRM )
+  REAL(rkind)    :: BEXP         !B parameter ( Assigned in REDPRM )
+  REAL(rkind)    :: SMCDRY       !dry soil moisture threshold where direct evap from top
+                          !layer ends (volumetric) ( Assigned in REDPRM )
+  REAL(rkind)    :: F1           !soil thermal diffusivity/conductivity coef ( Assigned in REDPRM )
+  REAL(rkind)    :: SMCMAX       !porosity, saturated value of soil moisture (volumetric)
+  REAL(rkind)    :: SMCREF       !reference soil moisture (field capacity) (volumetric) ( Assigned in REDPRM )
+  REAL(rkind)    :: PSISAT       !saturated soil matric potential ( Assigned in REDPRM )
+  REAL(rkind)    :: DKSAT        !saturated soil hydraulic conductivity ( Assigned in REDPRM )
+  REAL(rkind)    :: DWSAT        !saturated soil hydraulic diffusivity ( Assigned in REDPRM )
+  REAL(rkind)    :: SMCWLT       !wilting point soil moisture (volumetric) ( Assigned in REDPRM )
+  REAL(rkind)    :: QUARTZ       !soil quartz content ( Assigned in REDPRM )
 
   ! MPC change: make variables private for a given thread
   !$omp threadprivate(BEXP, SMCDRY, F1, SMCMAX, SMCREF, PSISAT, DKSAT, DWSAT, SMCWLT, QUARTZ)
@@ -89,16 +93,16 @@ module noahmp_globals
 !------------------------------------------------------------------------------------------!
 ! From the GENPARM.TBL file
 !------------------------------------------------------------------------------------------!
-  ! REAL(rkind)    :: SLOPE       !slope index (0 - 1) ( Assigned in REDPRM )
-  ! REAL(rkind)    :: CSOIL       !vol. soil heat capacity [j/m3/K] ( Assigned in REDPRM )
-  ! REAL(rkind)    :: ZBOT        !Depth (m) of lower boundary soil temperature ( Assigned in REDPRM )
-  ! REAL(rkind)    :: CZIL        !Calculate roughness length of heat ( Assigned in REDPRM )
+  REAL(rkind)    :: SLOPE       !slope index (0 - 1) ( Assigned in REDPRM )
+  REAL(rkind)    :: CSOIL       !vol. soil heat capacity [j/m3/K] ( Assigned in REDPRM )
+  REAL(rkind)    :: ZBOT        !Depth (m) of lower boundary soil temperature ( Assigned in REDPRM )
+  REAL(rkind)    :: CZIL        !Calculate roughness length of heat ( Assigned in REDPRM )
 
   ! MPC note: FRZK_DATA, REFDK_DATA, and REFKDT_DATA are used in REDPRM to compute KDT and FRZX
   !           (FRZK, REFDK, and REFKDT are local variables within REDPRM and do not need to be thread private)
 
-  ! REAL(rkind)    :: KDT         !used in compute maximum infiltration rate (in INFIL) ( Assigned in REDPRM )
-  ! REAL(rkind)    :: FRZX        !used in compute maximum infiltration rate (in INFIL) ( Assigned in REDPRM )
+  REAL(rkind)    :: KDT         !used in compute maximum infiltration rate (in INFIL) ( Assigned in REDPRM )
+  REAL(rkind)    :: FRZX        !used in compute maximum infiltration rate (in INFIL) ( Assigned in REDPRM )
 
   ! MPC change: make variables private for a given thread
   !$omp threadprivate(SLOPE, CSOIL, ZBOT, CZIL, KDT, FRZX)
@@ -201,7 +205,7 @@ END MODULE NOAHMP_GLOBALS
 !------------------------------------------------------------------------------------------!
 !------------------------------------------------------------------------------------------!
 MODULE NOAHMP_VEG_PARAMETERS
-    use nrtype
+    use nr_type
     IMPLICIT NONE
 
     INTEGER, PARAMETER :: MAX_VEG_PARAMS = 33
@@ -440,7 +444,7 @@ END MODULE NOAHMP_VEG_PARAMETERS
 ! ==================================================================================================
 ! ==================================================================================================
 MODULE NOAHMP_RAD_PARAMETERS
-    use nrtype
+    use nr_type
 
     IMPLICIT NONE
 
@@ -448,32 +452,32 @@ MODULE NOAHMP_RAD_PARAMETERS
     INTEGER, PARAMETER :: MSC   = 9
     INTEGER, PARAMETER :: MBAND = 2
 
-    ! REAL(rkind) :: ALBSAT(MSC,MBAND)   !saturated soil albedos: 1=vis, 2=nir
-    ! REAL(rkind) :: ALBDRY(MSC,MBAND)   !dry soil albedos: 1=vis, 2=nir
+    REAL(rkind) :: ALBSAT(MSC,MBAND)   !saturated soil albedos: 1=vis, 2=nir
+    REAL(rkind) :: ALBDRY(MSC,MBAND)   !dry soil albedos: 1=vis, 2=nir
     REAL(rkind) :: ALBICE(MBAND)       !albedo land ice: 1=vis, 2=nir
-    ! REAL(rkind) :: ALBLAK(MBAND)       !albedo frozen lakes: 1=vis, 2=nir
-    ! REAL(rkind) :: OMEGAS(MBAND)       !two-stream parameter omega for snow
-    ! REAL(rkind) :: BETADS              !two-stream parameter betad for snow
-    ! REAL(rkind) :: BETAIS              !two-stream parameter betad for snow
+    REAL(rkind) :: ALBLAK(MBAND)       !albedo frozen lakes: 1=vis, 2=nir
+    REAL(rkind) :: OMEGAS(MBAND)       !two-stream parameter omega for snow
+    REAL(rkind) :: BETADS              !two-stream parameter betad for snow
+    REAL(rkind) :: BETAIS              !two-stream parameter betad for snow
     REAL(rkind) :: EG(2)               !emissivity
 
 ! saturated soil albedos: 1=vis, 2=nir
-    ! DATA(ALBSAT(I,1),I=1,8)/0.15,0.11,0.10,0.09,0.08,0.07,0.06,0.05/
-    ! DATA(ALBSAT(I,2),I=1,8)/0.30,0.22,0.20,0.18,0.16,0.14,0.12,0.10/
+    DATA(ALBSAT(I,1),I=1,8)/0.15,0.11,0.10,0.09,0.08,0.07,0.06,0.05/
+    DATA(ALBSAT(I,2),I=1,8)/0.30,0.22,0.20,0.18,0.16,0.14,0.12,0.10/
 
 ! dry soil albedos: 1=vis, 2=nir
-    ! DATA(ALBDRY(I,1),I=1,8)/0.27,0.22,0.20,0.18,0.16,0.14,0.12,0.10/
-    ! DATA(ALBDRY(I,2),I=1,8)/0.54,0.44,0.40,0.36,0.32,0.28,0.24,0.20/
+    DATA(ALBDRY(I,1),I=1,8)/0.27,0.22,0.20,0.18,0.16,0.14,0.12,0.10/
+    DATA(ALBDRY(I,2),I=1,8)/0.54,0.44,0.40,0.36,0.32,0.28,0.24,0.20/
 
 ! albedo land ice: 1=vis, 2=nir
     DATA (ALBICE(I),I=1,MBAND) /0.80, 0.55/
 
 ! albedo frozen lakes: 1=vis, 2=nir
-    ! DATA (ALBLAK(I),I=1,MBAND) /0.60, 0.40/
+    DATA (ALBLAK(I),I=1,MBAND) /0.60, 0.40/
 
 ! omega,betad,betai for snow
-    ! DATA (OMEGAS(I),I=1,MBAND) /0.8, 0.4/
-    ! DATA BETADS, BETAIS /0.5, 0.5/
+    DATA (OMEGAS(I),I=1,MBAND) /0.8, 0.4/
+    DATA BETADS, BETAIS /0.5, 0.5/
 
 ! emissivity ground surface
       DATA EG /0.97, 0.98/ ! 1-soil;2-lake
@@ -482,7 +486,7 @@ END MODULE NOAHMP_RAD_PARAMETERS
 ! ==================================================================================================
 
 MODULE NOAHMP_ROUTINES
-    use nrtype
+    use nr_type
   USE NOAHMP_GLOBALS
   IMPLICIT NONE
 
@@ -505,14 +509,17 @@ contains
 ! ==================================================================================================
 ! ==================================================================================================
 ! --------------------------------------------------------------------------------------------------
-  attributes(host,device) SUBROUTINE PHENOLOGY (VEGTYP , ISURBAN, SNOWH  , TV     , LAT   , YEARLEN , JULIAN , & !in
-                        LAI    , SAI    , TROOT  , HTOP  , ELAI    , ESAI   , IGS, &
+  HDATTR SUBROUTINE PHENOLOGY (VEGTYP , ISURBAN, SNOWH  , TV     , LAT   , YEARLEN , JULIAN , & !in
+#ifdef _CUDA  
+                        LAI    , SAI    , HTOP   , ELAI   , ESAI  , IGS, &                 !out
                         hvt, hvb, laim, saim, tmin, iswater, isbarren, issnow, dveg)
-
+#else
+                          LAI    , SAI    , HTOP   , ELAI   , ESAI  , IGS)                 !out
+#endif
 ! --------------------------------------------------------------------------------------------------
 ! vegetation phenology considering vegeation canopy being buries by snow and evolution in time
 ! --------------------------------------------------------------------------------------------------
-  ! USE NOAHMP_VEG_PARAMETERS
+  USE NOAHMP_VEG_PARAMETERS
 ! --------------------------------------------------------------------------------------------------
   IMPLICIT NONE
 ! --------------------------------------------------------------------------------------------------
@@ -524,7 +531,6 @@ contains
   REAL(rkind)            , INTENT(IN   ) :: LAT    !latitude (radians)
   INTEGER                , INTENT(IN   ) :: YEARLEN!Number of days in the particular year
   REAL(rkind)            , INTENT(IN   ) :: JULIAN !Julian day of year (fractional) ( 0 <= JULIAN < YEARLEN )
-  real(rkind)            , INTENT(IN   ) :: TROOT  !root-zone averaged temperature (k)
   REAL(rkind)            , INTENT(INOUT) :: LAI    !LAI, unadjusted for burying by snow
   REAL(rkind)            , INTENT(INOUT) :: SAI    !SAI, unadjusted for burying by snow
 
@@ -533,17 +539,16 @@ contains
   REAL(rkind)            , INTENT(OUT  ) :: ELAI   !leaf area index, after burying by snow
   REAL(rkind)            , INTENT(OUT  ) :: ESAI   !stem area index, after burying by snow
   REAL(rkind)            , INTENT(OUT  ) :: IGS    !growing season index (0=off, 1=on)
+#ifdef _CUDA
   real(rkind) :: hvt(:), hvb(:)
   real(rkind) :: laim(:,:), saim(:,:), tmin(:)
   integer :: iswater, isbarren, issnow, dveg
+#endif
 ! locals
 
   REAL(rkind)                            :: DB     !thickness of canopy buried by snow (m)
   REAL(rkind)                            :: FB     !fraction of canopy buried by snow
-  REAL(rkind)                            :: SNOWHC !critical snow depth at which short vege
-                                                   !is fully covered by snow
-
-  INTEGER                                :: K       !index
+  REAL(rkind)                            :: SNOWHC !critical snow depth at which short vegetation is fully covered by snow
   INTEGER                                :: IT1,IT2 !interpolation months
   REAL(rkind)                            :: DAY     !current day of year ( 0 <= DAY < YEARLEN )
   REAL(rkind)                            :: WT1,WT2 !interpolation weights
@@ -562,7 +567,7 @@ contains
      ENDIF
 
      T = 12. * DAY / REAL(YEARLEN)
-     IT1 = T + 0.5
+     IT1 = INT(T + 0.5)
      IT2 = IT1 + 1
      WT1 = (IT1+0.5) - T
      WT2 = 1.-WT1
@@ -575,12 +580,12 @@ contains
   
   ! Realism check: no leaves without stems
   IF (SAI == 0.0) LAI = 0.0  
-
+#ifndef _CUDA
   ! Realism check: warn about no stems for vegetated land classes
   IF ( (SAI == 0.0) .and. ( VEGTYP /= ISWATER ) .and. ( VEGTYP /= ISBARREN ) .and. ( VEGTYP /= ISSNOW ) .and. ( VEGTYP /= ISURBAN) ) THEN
-  !  write(*,'(A,I3,A)') ' WARNING: module_sf_noahmplsm/PHENOLOGY: Stem Area Index (SAI) = 0.0 may be unrealistic for vegetation type ',VEGTYP,'. Continuing.'
+   write(*,'(A,I3,A)') ' WARNING: module_sf_noahmplsm/PHENOLOGY: Stem Area Index (SAI) = 0.0 may be unrealistic for vegetation type ',VEGTYP,'. Continuing.'
   ENDIF
-  
+#endif  
   ! Realism check: no vegetation should exist on certain land classes
   IF ( ( VEGTYP == ISWATER ) .or. ( VEGTYP == ISBARREN ) .or. ( VEGTYP == ISSNOW ) .or. ( VEGTYP == ISURBAN) ) THEN
      LAI  = 0.
@@ -616,35 +621,35 @@ contains
 ! ==================================================================================================
 ! ==================================================================================================
 ! ==================================================================================================
-  attributes(device) SUBROUTINE RADIATION (VEGTYP  ,IST     ,ISC     ,ICE     ,NSOIL   , & !in
-                        SNEQVO  ,SNEQV   ,DT      ,COSZ    ,SNOWH   , & !in
-                        TG      ,TV      ,FSNO    ,QSNOW   ,FWET    , & !in
-                        ELAI    ,ESAI    ,SMC     ,SOLAD   ,SOLAI   , & !in
-                        FVEG    ,ILOC    ,JLOC    ,                   & !in
-                        ALBOLD  ,TAUSS   ,                            & !inout
+  HDATTR SUBROUTINE RADIATION (VEGTYP  ,IST     ,ISC     ,NSOIL   ,SNEQVO  , & !in
+                        SNEQV   ,DT      ,COSZ    ,TG      ,TV      , & !in
+                        FSNO    ,QSNOW   ,FWET    ,ELAI    ,ESAI    , & !in
+                        SMC     ,SOLAD   ,SOLAI   ,FVEG             , & !in
+                        ALBOLD  ,TAUSS                              , & !inout
                         FSUN    ,LAISUN  ,LAISHA  ,PARSUN  ,PARSHA  , & !out
-                        SAV     ,SAG     ,FSR     ,FSA     ,FSRV    , &
-                        FSRG    ,BGAP    ,WGAP, &
+                        SAV     ,SAG     ,FSR     ,FSA     ,FSRV    , & !out
+#ifdef _CUDA
+                        FSRG    ,BGAP    ,WGAP, &                         !out
                         betais, betads, omegas, xl, hvb, hvt, rc, opt_rad, &
                         albsat, albdry, alblak, &
-                        opt_alb, rhol, rhos, taul, taus)            !out
+                        opt_alb, rhol, rhos, taul, taus)
+#else
+                          FSRG    ,BGAP    ,WGAP)                         !out
+#endif
+
 ! --------------------------------------------------------------------------------------------------
   IMPLICIT NONE
 ! --------------------------------------------------------------------------------------------------
 ! input
-  INTEGER, INTENT(IN)                  :: ILOC
-  INTEGER, INTENT(IN)                  :: JLOC
   INTEGER, INTENT(IN)                  :: VEGTYP !vegetation type
   INTEGER, INTENT(IN)                  :: IST    !surface type
   INTEGER, INTENT(IN)                  :: ISC    !soil color type (1-lighest; 8-darkest)
-  INTEGER, INTENT(IN)                  :: ICE    !ice (ice = 1)
   INTEGER, INTENT(IN)                  :: NSOIL  !number of soil layers
 
   REAL(rkind), INTENT(IN)                     :: DT     !time step [s]
   REAL(rkind), INTENT(IN)                     :: QSNOW  !snowfall (mm/s)
   REAL(rkind), INTENT(IN)                     :: SNEQVO !snow mass at last time step(mm)
   REAL(rkind), INTENT(IN)                     :: SNEQV  !snow mass (mm)
-  REAL(rkind), INTENT(IN)                     :: SNOWH  !snow height (mm)
   REAL(rkind), INTENT(IN)                     :: COSZ   !cosine solar zenith angle (0-1)
   REAL(rkind), INTENT(IN)                     :: TG     !ground temperature (k)
   REAL(rkind), INTENT(IN)                     :: TV     !vegetation temperature (k)
@@ -702,6 +707,7 @@ contains
 
   REAL(rkind),PARAMETER :: MPE = 1.E-6
   LOGICAL VEG  !true: vegetated for surface temperature calculation
+#ifdef _CUDA
    real(rkind) :: betais, betads
    real(rkind) :: omegas(:)
    real(rkind) :: xl(:), hvb(:), hvt(:), rc(:)
@@ -709,24 +715,28 @@ contains
    real(rkind) :: albsat(:,:), albdry(:,:), alblak(:)
    integer :: opt_alb
    real(rkind) :: rhol(:,:), rhos(:,:), taul(:,:), taus(:,:)
-
+#endif
 ! --------------------------------------------------------------------------------------------------
 
 ! surface abeldo
 
-   CALL ALBEDO (VEGTYP ,IST    ,ISC    ,ICE    ,NSOIL  , & !in
-                DT     ,COSZ   ,FAGE   ,ELAI   ,ESAI   , & !in
-                TG     ,TV     ,SNOWH  ,FSNO   ,FWET   , & !in
-                SMC    ,SNEQVO ,SNEQV  ,QSNOW  ,FVEG   , & !in
-                ILOC   ,JLOC   ,                         & !in
+   CALL ALBEDO (VEGTYP ,IST    ,ISC    ,NSOIL  ,DT     , & !in
+                COSZ   ,FAGE   ,ELAI   ,ESAI   ,TG     , & !in
+                TV     ,FSNO   ,FWET   ,SMC    ,SNEQVO , & !in
+                SNEQV  ,QSNOW  ,FVEG                   , & !in
                 ALBOLD ,TAUSS                          , & !inout
                 ALBGRD ,ALBGRI ,ALBD   ,ALBI   ,FABD   , & !out
-                FABI   ,FTDD   ,FTID   ,FTII   ,FSUN   , & !)   !out
-                FREVI  ,FREVD   ,FREGD ,FREGI  ,BGAP   , & !inout
+                FABI   ,FTDD   ,FTID   ,FTII   ,FSUN   , & !out
+                FREVI  ,FREVD   ,FREGD ,FREGI  ,BGAP   , & !out
+#ifdef _CUDA
                 WGAP, &
-                        betais, betads, omegas, xl, hvb, hvt, rc, opt_rad, &
-                        albsat, albdry, alblak, &
-                        opt_alb, rhol, rhos, taul, taus)
+                betais, betads, omegas, xl, hvb, hvt, rc, opt_rad, &
+                albsat, albdry, alblak, &
+                opt_alb, rhol, rhos, taul, taus)
+
+#else
+                WGAP)
+#endif
 
 ! surface radiation
 
@@ -743,29 +753,31 @@ contains
    CALL SURRAD (MPE    ,FSUN   ,FSHA   ,ELAI   ,VAI    , & !in
                 LAISUN ,LAISHA ,SOLAD  ,SOLAI  ,FABD   , & !in
                 FABI   ,FTDD   ,FTID   ,FTII   ,ALBGRD , & !in
-                ALBGRI ,ALBD   ,ALBI   ,ILOC   ,JLOC   , & !in
+                ALBGRI ,ALBD   ,ALBI                   , & !in
                 PARSUN ,PARSHA ,SAV    ,SAG    ,FSA    , & !out
-                FSR    ,                                 & !out
+                FSR                                    , & !out
                 FREVI  ,FREVD  ,FREGD  ,FREGI  ,FSRV   , & !inout
                 FSRG)
 
   END SUBROUTINE RADIATION
 ! ==================================================================================================
 ! --------------------------------------------------------------------------------------------------
-  attributes(device) SUBROUTINE ALBEDO (VEGTYP ,IST    ,ISC    ,ICE    ,NSOIL  , & !in
-                     DT     ,COSZ   ,FAGE   ,ELAI   ,ESAI   , & !in
-                     TG     ,TV     ,SNOWH  ,FSNO   ,FWET   , & !in
-                     SMC    ,SNEQVO ,SNEQV  ,QSNOW  ,FVEG   , & !in
-                     ILOC   ,JLOC   ,                         & !in
+  HDATTR SUBROUTINE ALBEDO (VEGTYP ,IST    ,ISC    ,NSOIL  ,DT     , & !in
+                     COSZ   ,FAGE   ,ELAI   ,ESAI   ,TG     , & !in
+                     TV     ,FSNO   ,FWET   ,SMC    ,SNEQVO , & !in
+                     SNEQV  ,QSNOW  ,FVEG                   , & !in
                      ALBOLD ,TAUSS                          , & !inout
                      ALBGRD ,ALBGRI ,ALBD   ,ALBI   ,FABD   , & !out
                      FABI   ,FTDD   ,FTID   ,FTII   ,FSUN   , & !out
                      FREVI  ,FREVD  ,FREGD  ,FREGI  ,BGAP   , & !out
-                     WGAP, &
-                        betais, betads, omegas, xl, hvb, hvt, rc, opt_rad, &
+#ifdef _CUDA
+                     WGAP,&
+                     betais, betads, omegas, xl, hvb, hvt, rc, opt_rad, &
                         albsat, albdry, alblak, &
                         opt_alb, rhol, rhos, taul, taus)
-
+#else
+                       WGAP)
+#endif
 ! --------------------------------------------------------------------------------------------------
 ! surface albedos. also fluxes (per unit incoming direct and diffuse
 ! radiation) reflected, transmitted, and absorbed by vegetation.
@@ -776,18 +788,14 @@ contains
   IMPLICIT NONE
 ! --------------------------------------------------------------------------------------------------
 ! input
-  INTEGER,                  INTENT(IN)  :: ILOC
-  INTEGER,                  INTENT(IN)  :: JLOC
   INTEGER,                  INTENT(IN)  :: NSOIL  !number of soil layers
   INTEGER,                  INTENT(IN)  :: VEGTYP !vegetation type
   INTEGER,                  INTENT(IN)  :: IST    !surface type
   INTEGER,                  INTENT(IN)  :: ISC    !soil color type (1-lighest; 8-darkest)
-  INTEGER,                  INTENT(IN)  :: ICE    !ice (ice = 1)
 
   REAL(rkind),                     INTENT(IN)  :: DT     !time step [sec]
   REAL(rkind),                     INTENT(IN)  :: QSNOW  !snowfall
   REAL(rkind),                     INTENT(IN)  :: COSZ   !cosine solar zenith angle for next time step
-  REAL(rkind),                     INTENT(IN)  :: SNOWH  !snow height (mm)
   REAL(rkind),                     INTENT(IN)  :: TG     !ground temperature (k)
   REAL(rkind),                     INTENT(IN)  :: TV     !vegetation temperature (k)
   REAL(rkind),                     INTENT(IN)  :: ELAI   !LAI, one-sided, adjusted for burying by snow
@@ -822,6 +830,7 @@ contains
   REAL(rkind), INTENT(OUT) :: BGAP
   REAL(rkind), INTENT(OUT) :: WGAP
 !jref:end
+#ifdef _CUDA
    real(rkind) :: betais, betads
    real(rkind) :: omegas(:)
    real(rkind) :: xl(:), hvb(:), hvt(:), rc(:)
@@ -829,16 +838,15 @@ contains
    real(rkind) :: albsat(:,:), albdry(:,:), alblak(:)
    integer :: opt_alb
    real(rkind) :: rhol(:,:), rhos(:,:), taul(:,:), taus(:,:)
-
-
+#endif
 ! ------------------------------------------------------------------------
 ! ------------------------ local variables -------------------------------
 ! local
   REAL(rkind)                 :: FAGE     !snow age function
   REAL(rkind)                 :: ALB
-  INTEGER              :: IB       !indices
-  INTEGER              :: NBAND    !number of solar radiation wave bands
-  INTEGER              :: IC       !direct beam: ic=0; diffuse: ic=1
+  INTEGER                     :: IB       !indices
+  INTEGER                     :: NBAND    !number of solar radiation wave bands
+  INTEGER                     :: IC       !direct beam: ic=0; diffuse: ic=1
 
   REAL(rkind)                 :: WL       !fraction of LAI+SAI that is LAI
   REAL(rkind)                 :: WS       !fraction of LAI+SAI that is SAI
@@ -895,20 +903,23 @@ contains
 ! snow albedos: only if COSZ > 0 and FSNO > 0
 
   IF(OPT_ALB == 1) &
-     CALL SNOWALB_BATS (NBAND, FSNO,COSZ,FAGE,ALBSND,ALBSNI)
+     CALL SNOWALB_BATS (NBAND,COSZ,FAGE,ALBSND,ALBSNI)
   IF(OPT_ALB == 2) THEN
-     CALL SNOWALB_CLASS (NBAND,QSNOW,DT,ALB,ALBOLD,ALBSND,ALBSNI,ILOC,JLOC)
+     CALL SNOWALB_CLASS (NBAND,QSNOW,DT,ALB,ALBOLD,ALBSND,ALBSNI)
      ALBOLD = ALB
   END IF
 
 ! ground surface albedo
 
-  CALL GROUNDALB (NSOIL   ,NBAND   ,ICE     ,IST     ,ISC     , & !in
-                  FSNO    ,SMC     ,ALBSND  ,ALBSNI  ,COSZ    , & !in
-                  TG      ,ILOC    ,JLOC    ,                   & !in
-                  ALBGRD  ,ALBGRI, &
+  CALL GROUNDALB (NSOIL   ,NBAND   ,IST     ,ISC     ,FSNO    , & !in
+                  SMC     ,ALBSND  ,ALBSNI  ,COSZ    ,TG      , & !in
+#ifdef _CUDA
+                  ALBGRD  ,ALBGRI,&                                !out
                   albsat, albdry, alblak  )                              !out
 
+#else
+                  ALBGRD  ,ALBGRI  )                              !out
+#endif
 
 ! loop over NBAND wavebands to calculate surface albedos and solar
 ! fluxes for unit incoming direct (IC=0) and diffuse flux (IC=1)
@@ -917,19 +928,26 @@ contains
       IC = 0      ! direct
       CALL TWOSTREAM (IB     ,IC      ,VEGTYP  ,COSZ    ,VAI    , & !in
                       FWET   ,TV      ,ALBGRD  ,ALBGRI  ,RHO    , & !in
-                      TAU    ,FVEG    ,IST     ,ILOC    ,JLOC   , & !in
-                      FABD   ,ALBD    ,FTDD    ,FTID    ,GDIR   , &!)   !out
-                      FREVD  ,FREGD   ,BGAP    ,WGAP, &
-                        betais, betads, omegas, xl, hvb, hvt, rc, opt_rad)
+                      TAU    ,FVEG                              , & !in
+                      FABD   ,ALBD    ,FTDD    ,FTID    ,GDIR   , & !out
+#ifdef _CUDA
+                      FREVD  ,FREGD   ,BGAP    ,WGAP,&
+                      betais, betads, omegas, xl, hvb, hvt, rc, opt_rad)
+#else
+                      FREVD  ,FREGD   ,BGAP    ,WGAP)
+#endif
 
       IC = 1      ! diffuse
       CALL TWOSTREAM (IB     ,IC      ,VEGTYP  ,COSZ    ,VAI    , & !in
                       FWET   ,TV      ,ALBGRD  ,ALBGRI  ,RHO    , & !in
-                      TAU    ,FVEG    ,IST     ,ILOC    ,JLOC   , & !in
-                      FABI   ,ALBI    ,FTDI    ,FTII    ,GDIR   , & !)   !out
-                      FREVI  ,FREGI   ,BGAP    ,WGAP, &
-                        betais, betads, omegas, xl, hvb, hvt, rc, opt_rad)
-
+                      TAU    ,FVEG                              , & !in
+                      FABI   ,ALBI    ,FTDI    ,FTII    ,GDIR   , & !out
+#ifdef _CUDA
+                      FREVI  ,FREGI   ,BGAP    ,WGAP,&
+                      betais, betads, omegas, xl, hvb, hvt, rc, opt_rad)
+#else
+                      FREVI  ,FREGI   ,BGAP    ,WGAP)
+#endif
   END DO
 
 ! sunlit fraction of canopy. set FSUN = 0 if FSUN < 0.01.
@@ -950,12 +968,12 @@ contains
   END SUBROUTINE ALBEDO
 ! ==================================================================================================
 ! --------------------------------------------------------------------------------------------------
-  attributes(device) SUBROUTINE SURRAD (MPE     ,FSUN    ,FSHA    ,ELAI    ,VAI     , & !in
+  HDATTR SUBROUTINE SURRAD (MPE     ,FSUN    ,FSHA    ,ELAI    ,VAI     , & !in
                      LAISUN  ,LAISHA  ,SOLAD   ,SOLAI   ,FABD    , & !in
                      FABI    ,FTDD    ,FTID    ,FTII    ,ALBGRD  , & !in
-                     ALBGRI  ,ALBD    ,ALBI    ,ILOC    ,JLOC    , & !in
+                     ALBGRI  ,ALBD    ,ALBI                      , & !in
                      PARSUN  ,PARSHA  ,SAV     ,SAG     ,FSA     , & !out
-                     FSR     , & !)                                       !out
+                     FSR                                         , & !out
                      FREVI   ,FREVD   ,FREGD   ,FREGI   ,FSRV    , &
                      FSRG) !inout
 
@@ -963,9 +981,6 @@ contains
   IMPLICIT NONE
 ! --------------------------------------------------------------------------------------------------
 ! input
-
-  INTEGER, INTENT(IN)              :: ILOC
-  INTEGER, INTENT(IN)              :: JLOC
   REAL(rkind), INTENT(IN)                 :: MPE     !prevents underflow errors if division by zero
 
   REAL(rkind), INTENT(IN)                 :: FSUN    !sunlit fraction of canopy
@@ -1072,7 +1087,7 @@ contains
   END SUBROUTINE SURRAD
 ! ==================================================================================================
 ! --------------------------------------------------------------------------------------------------
-  attributes(device) SUBROUTINE SNOW_AGE (DT,TG,SNEQVO,SNEQV,TAUSS,FAGE)
+  HDATTR SUBROUTINE SNOW_AGE (DT,TG,SNEQVO,SNEQV,TAUSS,FAGE)
 ! --------------------------------------------------------------------------------------------------
   IMPLICIT NONE
 ! ------------------------ code history ------------------------------------------------------------
@@ -1125,7 +1140,7 @@ contains
   END SUBROUTINE SNOW_AGE
 ! ==================================================================================================
 ! --------------------------------------------------------------------------------------------------
-  attributes(device) SUBROUTINE SNOWALB_BATS (NBAND,FSNO,COSZ,FAGE,ALBSND,ALBSNI)
+  HDATTR SUBROUTINE SNOWALB_BATS (NBAND,COSZ,FAGE,ALBSND,ALBSNI)
 ! --------------------------------------------------------------------------------------------------
   IMPLICIT NONE
 ! --------------------------------------------------------------------------------------------------
@@ -1134,7 +1149,6 @@ contains
   INTEGER,INTENT(IN) :: NBAND  !number of waveband classes
 
   REAL(rkind),INTENT(IN) :: COSZ    !cosine solar zenith angle
-  REAL(rkind),INTENT(IN) :: FSNO    !snow cover fraction (-)
   REAL(rkind),INTENT(IN) :: FAGE    !snow age correction
 
 ! output
@@ -1144,8 +1158,6 @@ contains
 ! ---------------------------------------------------------------------------------------------
 
 ! ------------------------ local variables ----------------------------------------------------
-  INTEGER :: IB          !waveband class
-
   REAL(rkind) :: FZEN                 !zenith angle correction
   REAL(rkind) :: CF1                  !temperary variable
   REAL(rkind) :: SL2                  !2.*SL
@@ -1178,14 +1190,12 @@ contains
   END SUBROUTINE SNOWALB_BATS
 ! ==================================================================================================
 ! --------------------------------------------------------------------------------------------------
-  attributes(device) SUBROUTINE SNOWALB_CLASS (NBAND,QSNOW,DT,ALB,ALBOLD,ALBSND,ALBSNI,ILOC,JLOC)
+  HDATTR SUBROUTINE SNOWALB_CLASS (NBAND,QSNOW,DT,ALB,ALBOLD,ALBSND,ALBSNI)
 ! --------------------------------------------------------------------------------------------------
   IMPLICIT NONE
 ! --------------------------------------------------------------------------------------------------
 ! input
 
-  INTEGER,INTENT(IN) :: ILOC !grid index
-  INTEGER,INTENT(IN) :: JLOC !grid index
   INTEGER,INTENT(IN) :: NBAND  !number of waveband classes
 
   REAL(rkind),INTENT(IN) :: QSNOW     !snowfall (mm/s)
@@ -1199,11 +1209,6 @@ contains
 
   REAL(rkind), DIMENSION(1:2),INTENT(OUT) :: ALBSND !snow albedo for direct(1=vis, 2=nir)
   REAL(rkind), DIMENSION(1:2),INTENT(OUT) :: ALBSNI !snow albedo for diffuse
-! ---------------------------------------------------------------------------------------------
-
-! ------------------------ local variables ----------------------------------------------------
-  INTEGER :: IB          !waveband class
-
 ! ---------------------------------------------------------------------------------------------
 ! zero albedos for all points
 
@@ -1230,11 +1235,14 @@ contains
   END SUBROUTINE SNOWALB_CLASS
 ! ==================================================================================================
 ! --------------------------------------------------------------------------------------------------
-  attributes(device) SUBROUTINE GROUNDALB (NSOIL   ,NBAND   ,ICE     ,IST     ,ISC     , & !in
-                        FSNO    ,SMC     ,ALBSND  ,ALBSNI  ,COSZ    , & !in
-                        TG      ,ILOC    ,JLOC    ,                   & !in
-                        ALBGRD  ,ALBGRI,&
-                        albsat, albdry, alblak  )                              !out
+  HDATTR SUBROUTINE GROUNDALB (NSOIL   ,NBAND   ,IST     ,ISC     ,FSNO    , & !in
+                        SMC     ,ALBSND  ,ALBSNI  ,COSZ    ,TG      , & !in
+#ifdef _CUDA
+                        ALBGRD  ,ALBGRI  ,&                              !out
+                        albsat, albdry, alblak  )
+#else
+                        ALBGRD  ,ALBGRI  )                              !out
+#endif
 ! --------------------------------------------------------------------------------------------------
   USE NOAHMP_RAD_PARAMETERS
 ! --------------------------------------------------------------------------------------------------
@@ -1242,11 +1250,8 @@ contains
 ! --------------------------------------------------------------------------------------------------
 !input
 
-  INTEGER,                  INTENT(IN)  :: ILOC   !grid index
-  INTEGER,                  INTENT(IN)  :: JLOC   !grid index
   INTEGER,                  INTENT(IN)  :: NSOIL  !number of soil layers
   INTEGER,                  INTENT(IN)  :: NBAND  !number of solar radiation waveband classes
-  INTEGER,                  INTENT(IN)  :: ICE    !value of ist for land ice
   INTEGER,                  INTENT(IN)  :: IST    !surface type
   INTEGER,                  INTENT(IN)  :: ISC    !soil color class (1-lighest; 8-darkest)
   REAL(rkind),                     INTENT(IN)  :: FSNO   !fraction of surface covered with snow (-)
@@ -1260,11 +1265,12 @@ contains
 
   REAL(rkind), DIMENSION(1:    2), INTENT(OUT) :: ALBGRD !ground albedo (direct beam: vis, nir)
   REAL(rkind), DIMENSION(1:    2), INTENT(OUT) :: ALBGRI !ground albedo (diffuse: vis, nir)
+#ifdef _CUDA
   real(rkind) :: albsat(:,:), albdry(:,:), alblak(:)
-
+#endif
 !local
 
-  INTEGER                               :: IB     !waveband number (1=vis, 2=nir)
+  INTEGER                                      :: IB     !waveband number (1=vis, 2=nir)
   REAL(rkind)                                  :: INC    !soil water correction factor for soil albedo
   REAL(rkind)                                  :: ALBSOD !soil albedo (direct)
   REAL(rkind)                                  :: ALBSOI !soil albedo (diffuse)
@@ -1297,13 +1303,16 @@ contains
   END SUBROUTINE GROUNDALB
 ! ==================================================================================================
 ! --------------------------------------------------------------------------------------------------
-  attributes(device) SUBROUTINE TWOSTREAM (IB     ,IC      ,VEGTYP  ,COSZ    ,VAI    , & !in
+  HDATTR SUBROUTINE TWOSTREAM (IB     ,IC      ,VEGTYP  ,COSZ    ,VAI    , & !in
                         FWET   ,T       ,ALBGRD  ,ALBGRI  ,RHO    , & !in
-                        TAU    ,FVEG    ,IST     ,ILOC    ,JLOC   , & !in
-                        FAB    ,FRE     ,FTD     ,FTI     ,GDIR   , & !)   !out
+                        TAU    ,FVEG                              , & !in
+                        FAB    ,FRE     ,FTD     ,FTI     ,GDIR   , & !out
+#ifdef _CUDA
                         FREV   ,FREG    ,BGAP    ,WGAP, &
                         betais, betads, omegas, xl, hvb, hvt, rc, opt_rad)
-
+#else
+                        FREV   ,FREG    ,BGAP    ,WGAP)
+#endif
 ! --------------------------------------------------------------------------------------------------
 ! use two-stream approximation of Dickinson (1983) Adv Geophysics
 ! 25:305-353 and Sellers (1985) Int J Remote Sensing 6:1335-1372
@@ -1311,16 +1320,13 @@ contains
 ! and transmitted through vegetation for unit incoming direct or diffuse
 ! flux given an underlying surface with known albedo.
 ! --------------------------------------------------------------------------------------------------
-  ! USE NOAHMP_VEG_PARAMETERS
-  ! USE NOAHMP_RAD_PARAMETERS
+  USE NOAHMP_VEG_PARAMETERS
+  USE NOAHMP_RAD_PARAMETERS
 ! --------------------------------------------------------------------------------------------------
   IMPLICIT NONE
 ! --------------------------------------------------------------------------------------------------
 ! input
 
-   INTEGER,              INTENT(IN)  :: ILOC    !grid index
-   INTEGER,              INTENT(IN)  :: JLOC    !grid index
-   INTEGER,              INTENT(IN)  :: IST     !surface type
    INTEGER,              INTENT(IN)  :: IB      !waveband number
    INTEGER,              INTENT(IN)  :: IC      !0=unit incoming direct; 1=unit incoming diffuse
    INTEGER,              INTENT(IN)  :: VEGTYP  !vegetation type
@@ -1368,15 +1374,14 @@ contains
    REAL(rkind)                              :: DENFVEG
    REAL(rkind)                              :: VAI_SPREAD
 !jref:start
-   REAL(rkind)                              :: FREVEG,FREBAR,FTDVEG,FTIVEG,FTDBAR,FTIBAR
-   REAL(rkind)                              :: THETAZ
-
+   REAL(rkind)                              :: FREVEG,FREBAR
+!jref:end
+#ifdef _CUDA
    real(rkind) :: betais, betads
    real(rkind) :: omegas(:)
    real(rkind) :: xl(:), hvb(:), hvt(:), rc(:)
    integer :: opt_rad
-!jref:end
-
+#endif
 !  variables for the modified two-stream scheme
 !  Niu and Yang (2004), JGR
 
@@ -1551,35 +1556,37 @@ contains
 ! ==================================================================================================
   ! ==================================================================================================
 ! ----------------------------------------------------------------------
-  attributes(device) SUBROUTINE STOMATA (VEGTYP_  ,MPE     ,APAR    ,FOLN_    ,ILOC    , JLOC, & !in
-                      TV_      ,EI0_     ,EA_      ,SFCTMP_  ,SFCPRS_  , & !in
-                      O2_      ,CO2_     ,IGS_     ,BTRAN_   ,RB      , & !in
-                      RS      ,PSN     ,&
-                      bp,mp,c3psn,avcmx,vcmx25,ako,ko25,akc,kc25,qe25,folnmx)                              !out
+  HDATTR SUBROUTINE STOMATA (VEGTYP  ,MPE     ,APAR    ,FOLN             , & !in
+                      TV      ,EI0     ,EA      ,SFCTMP  ,SFCPRS  , & !in
+                      O2      ,CO2     ,IGS     ,BTRAN   ,RB      , & !in
+#ifdef _CUDA
+                      RS      ,PSN     ,&                              !out
+                      bp,mp,c3psn,avcmx,vcmx25,ako,ko25,akc,kc25,qe25,folnmx)
+#else
+                      RS      ,PSN     )                              !out
+#endif
 ! --------------------------------------------------------------------------------------------------
   USE NOAHMP_VEG_PARAMETERS
 ! --------------------------------------------------------------------------------------------------
   IMPLICIT NONE
 ! --------------------------------------------------------------------------------------------------
 ! input
-      INTEGER,INTENT(IN)  :: ILOC   !grid index
-      INTEGER,INTENT(IN)  :: JLOC   !grid index
-      INTEGER,INTENT(IN)  :: VEGTYP_(:) !vegetation physiology type
+      INTEGER,INTENT(IN)  :: VEGTYP !vegetation physiology type
 
-      REAL(rkind), INTENT(IN)    :: IGS_(:)    !growing season index (0=off, 1=on)
+      REAL(rkind), INTENT(IN)    :: IGS    !growing season index (0=off, 1=on)
       REAL(rkind), INTENT(IN)    :: MPE    !prevents division by zero errors
 
-      REAL(rkind), INTENT(IN)    :: TV_(:)     !foliage temperature (k)
-      REAL(rkind), INTENT(IN)    :: EI0_(:)    !vapor pressure inside leaf (sat vapor press at tv) (pa)
-      REAL(rkind), INTENT(IN)    :: EA_(:)     !vapor pressure of canopy air (pa)
+      REAL(rkind), INTENT(IN)    :: TV     !foliage temperature (k)
+      REAL(rkind), INTENT(IN)    :: EI0    !vapor pressure inside leaf (sat vapor press at tv) (pa)
+      REAL(rkind), INTENT(IN)    :: EA     !vapor pressure of canopy air (pa)
       REAL(rkind), INTENT(IN)    :: APAR   !par absorbed per unit lai (w/m2)
-      REAL(rkind), INTENT(IN)    :: O2_(:)     !atmospheric o2 concentration (pa)
-      REAL(rkind), INTENT(IN)    :: CO2_(:)    !atmospheric co2 concentration (pa)
-      REAL(rkind), INTENT(IN)    :: SFCPRS_(:) !air pressure at reference height (pa)
-      REAL(rkind), INTENT(IN)    :: SFCTMP_(:) !air temperature at reference height (k)
-      REAL(rkind), INTENT(IN)    :: BTRAN_(:)  !soil water transpiration factor (0 to 1)
-      REAL(rkind), INTENT(IN)    :: FOLN_(:)   !foliage nitrogen concentration (%)
-      REAL(rkind), INTENT(IN),VALUE    :: RB     !boundary layer resistance (s/m)
+      REAL(rkind), INTENT(IN)    :: O2     !atmospheric o2 concentration (pa)
+      REAL(rkind), INTENT(IN)    :: CO2    !atmospheric co2 concentration (pa)
+      REAL(rkind), INTENT(IN)    :: SFCPRS !air pressure at reference height (pa)
+      REAL(rkind), INTENT(IN)    :: SFCTMP !air temperature at reference height (k)
+      REAL(rkind), INTENT(IN)    :: BTRAN  !soil water transpiration factor (0 to 1)
+      REAL(rkind), INTENT(IN)    :: FOLN   !foliage nitrogen concentration (%)
+      REAL(rkind), INTENT(IN)    :: RB     !boundary layer resistance (s/m)
 
 ! output
       REAL(rkind), INTENT(OUT)   :: RS     !leaf stomatal resistance (s/m)
@@ -1587,14 +1594,15 @@ contains
 
 ! in&out
       REAL(rkind)                :: RLB    !boundary layer resistance (s m2 / umol)
+#ifdef _CUDA
       real(rkind) :: bp(:),mp(:),c3psn(:),AVCMX(:),vcmx25(:),ako(:),ko25(:)
       real(rkind) :: akc(:),kc25(:),qe25(:),folnmx(:)
+#endif
 ! ---------------------------------------------------------------------------------------------
 
 ! ------------------------ local variables ----------------------------------------------------
       INTEGER :: ITER     !iteration index
       INTEGER :: NITER    !number of iterations
-      integer(i4b) :: iGRU
 
       DATA NITER /3/
       SAVE NITER
@@ -1622,11 +1630,9 @@ contains
       REAL(rkind) :: J           !electron transport (umol co2/m2/s)
       REAL(rkind) :: CEA         !constrain ea or else model blows up
       REAL(rkind) :: CF          !s m2/umol -> s/m
+
       F1(AB,BC) = AB**((BC-25.)/10.)
       F2(AB) = 1. + EXP((-2.2E05+710.*(AB+273.16))/(8.314*(AB+273.16)))
-      REAL(rkind) :: T
-      iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
-
 ! ---------------------------------------------------------------------------------------------
 
 ! MPC change
@@ -1636,30 +1642,30 @@ contains
 
 ! initialize RS=RSMAX and PSN=0 because will only do calculations
 ! for APAR > 0, in which case RS <= RSMAX and PSN >= 0
-         if (EI0_(iGRU)<tiny(1.0))then
+         if (EI0<tiny(1.0))then
           EI=tiny(1.0)
          else
-          EI = EI0_(iGRU)
+          EI = EI0
          endif
-         CF = SFCPRS_(iGRU)/(8.314*SFCTMP_(iGRU))*1.e06
-         RS = 1./(BP(VEGTYP_(iGRU))*BTRAN_(iGRU)) * CF    ! MPC change: include BTRAN multiplier
+         CF = SFCPRS/(8.314*SFCTMP)*1.e06
+         RS = 1./(BP(VEGTYP)*BTRAN) * CF    ! MPC change: include BTRAN multiplier
          PSN = 0.
 
          IF (APAR .LE. 0.) RETURN
 
-         FNF = MIN( FOLN_(iGRU)/MAX(MPE,FOLNMX(VEGTYP_(iGRU))), 1.0 )
-         TC  = TV_(iGRU)-TFRZ
+         FNF = MIN( FOLN/MAX(MPE,FOLNMX(VEGTYP)), 1.0 )
+         TC  = TV-TFRZ
          PPF = 4.6*APAR
-         J   = PPF*QE25(VEGTYP_(iGRU))
-         KC  = KC25(VEGTYP_(iGRU)) * F1(AKC(VEGTYP_(iGRU)),TC)
-         KO  = KO25(VEGTYP_(iGRU)) * F1(AKO(VEGTYP_(iGRU)),TC)
-         AWC = KC * (1.+O2_(iGRU)/KO)
-         CP  = 0.5*KC/KO*O2_(iGRU)*0.21
-         VCMX = VCMX25(VEGTYP_(iGRU)) / F2(TC) * FNF * BTRAN_(iGRU) * F1(AVCMX(VEGTYP_(iGRU)),TC)
+         J   = PPF*QE25(VEGTYP)
+         KC  = KC25(VEGTYP) * F1(AKC(VEGTYP),TC)
+         KO  = KO25(VEGTYP) * F1(AKO(VEGTYP),TC)
+         AWC = KC * (1.+O2/KO)
+         CP  = 0.5*KC/KO*O2*0.21
+         VCMX = VCMX25(VEGTYP) / F2(TC) * FNF * BTRAN * F1(AVCMX(VEGTYP),TC)
 
 ! first guess ci
 
-         CI = 0.7*CO2_(iGRU)*C3PSN(VEGTYP_(iGRU)) + 0.4*CO2_(iGRU)*(1.-C3PSN(VEGTYP_(iGRU)))
+         CI = 0.7*CO2*C3PSN(VEGTYP) + 0.4*CO2*(1.-C3PSN(VEGTYP))
 
 ! rb: s/m -> s m**2 / umol
 
@@ -1667,21 +1673,21 @@ contains
 
 ! constrain ea
 
-         CEA = MAX(0.25*EI*C3PSN(VEGTYP_(iGRU))+0.40*EI*(1.-C3PSN(VEGTYP_(iGRU))), MIN(EA_(iGRU),EI) )
+         CEA = MAX(0.25*EI*C3PSN(VEGTYP)+0.40*EI*(1.-C3PSN(VEGTYP)), MIN(EA,EI) )
 
 ! ci iteration
 !jref: C3PSN is equal to 1 for all veg types.
        DO ITER = 1, NITER
 
-            WJ = MAX(CI-CP,0.)*J/(CI+2.*CP)*C3PSN(VEGTYP_(iGRU))  + J*(1.-C3PSN(VEGTYP_(iGRU)))
-            WC = MAX(CI-CP,0.)*VCMX/(CI+AWC)*C3PSN(VEGTYP_(iGRU)) + VCMX*(1.-C3PSN(VEGTYP_(iGRU)))
-            WE = 0.5*VCMX*C3PSN(VEGTYP_(iGRU)) + 4000.*VCMX*CI/SFCPRS_(iGRU)*(1.-C3PSN(VEGTYP_(iGRU)))
-            PSN = MIN(WJ,WC,WE) * IGS_(iGRU)
+            WJ = MAX(CI-CP,0.)*J/(CI+2.*CP)*C3PSN(VEGTYP)  + J*(1.-C3PSN(VEGTYP))
+            WC = MAX(CI-CP,0.)*VCMX/(CI+AWC)*C3PSN(VEGTYP) + VCMX*(1.-C3PSN(VEGTYP))
+            WE = 0.5*VCMX*C3PSN(VEGTYP) + 4000.*VCMX*CI/SFCPRS*(1.-C3PSN(VEGTYP))
+            PSN = MIN(WJ,WC,WE) * IGS
 
-            CS = MAX( CO2_(iGRU)-1.37*RLB*SFCPRS_(iGRU)*PSN, MPE )
+            CS = MAX( CO2-1.37*RLB*SFCPRS*PSN, MPE )
 
-            A = MP(VEGTYP_(iGRU))*PSN*SFCPRS_(iGRU)*CEA / (CS*EI) + BTRAN_(iGRU)*BP(VEGTYP_(iGRU))      ! MPC change: include BTRAN multiplier for 2nd term
-            B = ( MP(VEGTYP_(iGRU))*PSN*SFCPRS_(iGRU)/CS + BTRAN_(iGRU)*BP(VEGTYP_(iGRU)) ) * RLB - 1.  ! MPC change: include BTRAN multiplier for 2nd term in brackets
+            A = MP(VEGTYP)*PSN*SFCPRS*CEA / (CS*EI) + BTRAN*BP(VEGTYP)      ! MPC change: include BTRAN multiplier for 2nd term
+            B = ( MP(VEGTYP)*PSN*SFCPRS/CS + BTRAN*BP(VEGTYP) ) * RLB - 1.  ! MPC change: include BTRAN multiplier for 2nd term in brackets
             C = -RLB
             IF (B .GE. 0.) THEN
                Q = -0.5*( B + SQRT(B*B-4.*A*C) )
@@ -1691,7 +1697,7 @@ contains
             R1 = Q/A
             R2 = C/Q
             RS = MAX(R1,R2)
-            CI = MAX( CS-PSN*SFCPRS_(iGRU)*1.65*RS, 0. )
+            CI = MAX( CS-PSN*SFCPRS*1.65*RS, 0. )
 
        END DO
 
@@ -1701,10 +1707,14 @@ contains
 
   END SUBROUTINE STOMATA
 ! ==================================================================================================
-  attributes(device) SUBROUTINE CANRES (PAR   ,SFCTMP_,RCSOIL_ ,EAH_   ,SFCPRS_ , & !in
-                     RC    ,PSN   ,ILOC   ,JLOC,&
-                     rsmin_,hs_,topt_,rsmax_,rgl_  )           !out
-
+  HDATTR SUBROUTINE CANRES (PAR   ,SFCTMP,RCSOIL ,EAH   ,SFCPRS , & !in
+#ifdef _CUDA  
+                     RC    ,PSN, &                             !out
+                     rsmin,hs,topt,&
+                     rsmax,rgl                          )
+#else
+                     RC    ,PSN)                             !out
+#endif
 ! --------------------------------------------------------------------------------------------------
 ! calculate canopy resistance which depends on incoming solar radiation,
 ! air temperature, atmospheric water vapor pressure deficit at the
@@ -1721,19 +1731,20 @@ contains
 ! --------------------------------------------------------------------------------------------------
 ! inputs
 
-    INTEGER,                  INTENT(IN)  :: ILOC   !grid index
-    INTEGER,                  INTENT(IN)  :: JLOC   !grid index
     REAL(rkind),                     INTENT(IN)  :: PAR    !par absorbed per unit sunlit lai (w/m2)
-    REAL(rkind),                     INTENT(IN)  :: SFCTMP_(:) !canopy air temperature
-    REAL(rkind),                     INTENT(IN)  :: SFCPRS_(:) !surface pressure (pa)
-    REAL(rkind),                     INTENT(IN)  :: EAH_(:)    !water vapor pressure (pa)
-    REAL(rkind),                     INTENT(IN)  :: RCSOIL_(:) !soil moisture stress factor
+    REAL(rkind),                     INTENT(IN)  :: SFCTMP !canopy air temperature
+    REAL(rkind),                     INTENT(IN)  :: SFCPRS !surface pressure (pa)
+    REAL(rkind),                     INTENT(IN)  :: EAH    !water vapor pressure (pa)
+    REAL(rkind),                     INTENT(IN)  :: RCSOIL !soil moisture stress factor
 
 !outputs
 
     REAL(rkind),                     INTENT(OUT) :: RC     !canopy resistance per unit LAI
     REAL(rkind),                     INTENT(OUT) :: PSN    !foliage photosynthesis (umolco2/m2/s)
-  real(rkind) :: rsmin_(:),hs_(:),topt_(:),rsmax_(:),rgl_(:)
+#ifdef _CUDA
+  real(rkind) :: rsmin,hs,topt,rsmax,rgl
+#endif
+
 !local
 
     REAL(rkind)                                  :: RCQ
@@ -1743,8 +1754,6 @@ contains
     REAL(rkind)                                  :: Q2     !water vapor mixing ratio (kg/kg)
     REAL(rkind)                                  :: Q2SAT  !saturation Q2
     REAL(rkind)                                  :: DQSDT2 !d(Q2SAT)/d(T)
-    integer(i4b) :: iGRU
-    iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
 
 ! RSMIN, RSMAX, TOPT, RGL, HS are canopy stress parameters set in REDPRM
 ! ----------------------------------------------------------------------
@@ -1757,70 +1766,67 @@ contains
 
 !  compute Q2 and Q2SAT
 
-    Q2 = 0.622 *  EAH_(iGRU)  / (SFCPRS_(iGRU) - 0.378 * EAH_(iGRU)) !specific humidity [kg/kg]
+    Q2 = 0.622 *  EAH  / (SFCPRS - 0.378 * EAH) !specific humidity [kg/kg]
     Q2 = Q2 / (1.0 + Q2)                        !mixing ratio [kg/kg]
 
-    CALL CALHUM(SFCTMP_, SFCPRS_, Q2SAT, DQSDT2)
+    CALL CALHUM(SFCTMP, SFCPRS, Q2SAT, DQSDT2)
 
 ! contribution due to incoming solar radiation
 
-    FF  = 2.0 * PAR / RGL_(iGRU)
-    RCS = (FF + RSMIN_(iGRU) / RSMAX_(iGRU)) / (1.0+ FF)
+    FF  = 2.0 * PAR / RGL
+    RCS = (FF + RSMIN / RSMAX) / (1.0+ FF)
     RCS = MAX (RCS,0.0001)
 
 ! contribution due to air temperature
 
-    RCT = 1.0- 0.0016* ( (TOPT_(iGRU) - SFCTMP_(iGRU))**2.0)
+    RCT = 1.0- 0.0016* ( (TOPT - SFCTMP)**2.0)
     RCT = MAX (RCT,0.0001)
 
 ! contribution due to vapor pressure deficit
 
-    RCQ = 1.0/ (1.0+ HS_(iGRU) * MAX(0.,Q2SAT-Q2))
+    RCQ = 1.0/ (1.0+ HS * MAX(0.,Q2SAT-Q2))
     RCQ = MAX (RCQ,0.01)
 
 ! determine canopy resistance due to all factors
 
-    RC  = RSMIN_(iGRU) / (RCS * RCT * RCQ * RCSOIL_(iGRU))
+    RC  = RSMIN / (RCS * RCT * RCQ * RCSOIL)
     PSN = -999.99       ! PSN not applied for dynamic carbon
 
   END SUBROUTINE CANRES
 ! ==================================================================================================
-  attributes(device) SUBROUTINE CALHUM(SFCTMP_, SFCPRS_, Q2SAT, DQSDT2)
+  HDATTR SUBROUTINE CALHUM(SFCTMP, SFCPRS, Q2SAT, DQSDT2)
         IMPLICIT NONE
-        REAL(rkind), INTENT(IN)       :: SFCTMP_(:), SFCPRS_(:)
+        REAL(rkind), INTENT(IN)       :: SFCTMP, SFCPRS
         REAL(rkind), INTENT(OUT)      :: Q2SAT, DQSDT2
         REAL(rkind), PARAMETER        :: A2=17.67,A3=273.15,A4=29.65, ELWV=2.501E6,         &
                                   A23M4=A2*(A3-A4), E0=0.611, RV=461.0,             &
                                   EPSILON=0.622
         REAL(rkind)                   :: ES, SFCPRSX
-        integer(i4b) :: iGRU
-        iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
 ! Q2SAT: saturated mixing ratio
-        ES = E0 * EXP ( ELWV/RV*(1./A3 - 1./SFCTMP_(iGRU)) )
+        ES = E0 * EXP ( ELWV/RV*(1./A3 - 1./SFCTMP) )
 ! convert SFCPRS from Pa to KPa
-        SFCPRSX = SFCPRS_(iGRU)*1.E-3
+        SFCPRSX = SFCPRS*1.E-3
         Q2SAT = EPSILON * ES / (SFCPRSX-ES)
 ! convert from  g/g to g/kg
         Q2SAT = Q2SAT * 1.E3
 ! Q2SAT is currently a 'mixing ratio'
 ! DQSDT2 is calculated assuming Q2SAT is a specific humidity
-        DQSDT2=(Q2SAT/(1+Q2SAT))*A23M4/(SFCTMP_(iGRU)-A4)**2
+        DQSDT2=(Q2SAT/(1+Q2SAT))*A23M4/(SFCTMP-A4)**2
 ! DG Q2SAT needs to be in g/g when returned for SFLX
         Q2SAT = Q2SAT / 1.E3
   END SUBROUTINE CALHUM
 ! ==================================================================================================
 ! ********************************* end of carbon subroutines *****************************
 ! ==================================================================================================
-  attributes(device) SUBROUTINE REDPRM (VEGTYP,SOILTYP,SLOPETYP,ISURBAN,&
-  ! bb,drysmc,f11,MAXSMC,REFSMC,satpsi,satdk,satdw,WLTSMC,qtz,&
-  ! bexp, SMCDRY,F1,SMCMAX,SMCREF,PSISAT,DKSAT,DWSAT,SMCWLT,QUARTZ, &
-  ! SLOPE_DATA,CSOIL_DATA,REFDK_DATA,REFKDT_DATA,FRZK_DATA,ZBOT_DATA,CZIL_DATA,&
-  RSTBL,RGLTBL,HSTBL, &
-  TOPT_DATA,RSMAX_DATA, &
-  RGL,RSMIN,HS,RSMAX,TOPT&
-  ! kdt,frzx,&
-  ! slope,csoil,zbot,czil&
-  )
+HDATTR  SUBROUTINE REDPRM (VEGTYP,SOILTYP,SLOPETYP, &
+#ifdef _CUDA
+        ISURBAN, RSTBL,RGLTBL,HSTBL, &
+        TOPT_DATA,RSMAX_DATA, &
+        RGL,RSMIN,HS,RSMAX,TOPT)
+#else  
+      NSOIL,ISURBAN)
+#endif
+  
 !niu  use module_sf_noahlsm_param_init
 
     IMPLICIT NONE
@@ -1869,9 +1875,11 @@ contains
     INTEGER, INTENT(IN)    :: SOILTYP
 ! General parameters
     INTEGER, INTENT(IN)    :: SLOPETYP
-    ! real(rkind),intent(inout) :: bb(:),drysmc(:),f11(:),MAXSMC(:),REFSMC(:),satpsi(:),satdk(:),satdw(:),WLTSMC(:),qtz(:)
-    ! real(rkind),intent(inout) :: bexp, SMCDRY,F1,SMCMAX,SMCREF,PSISAT,DKSAT,DWSAT,SMCWLT,QUARTZ
-    ! real(rkind),intent(inout) :: SLOPE_DATA(:),CSOIL_DATA,REFDK_DATA,REFKDT_DATA,FRZK_DATA,ZBOT_DATA,CZIL_DATA
+#ifndef _CUDA
+! General parameters
+    INTEGER, INTENT(IN)    :: NSOIL
+#endif
+#ifdef _CUDA
     real(rkind),intent(inout) :: RSTBL(:),RGLTBL(:),HSTBL(:)
     real(rkind),intent(inout) :: TOPT_DATA,RSMAX_DATA
   REAL(rkind),intent(inout)    :: RGL          !parameter used in radiation stress function ( Assigned in REDPRM )
@@ -1879,60 +1887,73 @@ contains
   REAL(rkind),intent(inout)    :: HS           !parameter used in vapor pressure deficit function ( Assigned in REDPRM )
   REAL(rkind),intent(inout)    :: RSMAX        !maximum stomatal resistance ( Assigned in REDPRM )
   REAL(rkind),intent(inout)    :: TOPT         !optimum transpiration air temperature.
-
-  ! real(rkind),intent(inout) :: slope,csoil,zbot,czil
-  ! real(rkind),intent(inout) :: kdt,frzx
+#endif
 
 ! Locals
     REAL(rkind)    :: REFDK
     REAL(rkind)    :: REFKDT
     REAL(rkind)    :: FRZK
-    REAL(rkind)                   :: FRZFACT
-    INTEGER                :: I
+    REAL(rkind)            :: FRZFACT
     CHARACTER(len=256)     :: message
 ! ----------------------------------------------------------------------
 !
+#ifndef _CUDA
+    IF (SOILTYP .gt. SLCATS) THEN
+       call wrf_message('SOILTYP must be less than SLCATS:')
+       write(message, '("SOILTYP = ", I6, ";    SLCATS = ", I6)') SOILTYP, SLCATS
+       call wrf_message(trim(message))
+       call wrf_error_fatal ('REDPRM: Error: too many input soil types')
+    END IF
+    IF (VEGTYP .gt. LUCATS) THEN
+       call wrf_message('VEGTYP must be less than LUCATS:')
+       write(message, '("VEGTYP = ", I6, ";    LUCATS = ", I6)') VEGTYP, LUCATS
+       call wrf_message(trim(message))
+       call wrf_error_fatal ('Error: too many input landuse types')
+    END IF
+#endif
 ! ----------------------------------------------------------------------
 !  SET-UP SOIL PARAMETERS
 ! ----------------------------------------------------------------------
-    ! CSOIL  = CSOIL_DATA
-    ! BEXP   = BB (SOILTYP)
-    ! DKSAT  = SATDK (SOILTYP)
-    ! DWSAT  = SATDW (SOILTYP)
-    ! F1     = F11 (SOILTYP)
-    ! PSISAT = SATPSI (SOILTYP)
-    ! QUARTZ = QTZ (SOILTYP)
-    ! SMCDRY = DRYSMC (SOILTYP)
-    ! SMCMAX = MAXSMC (SOILTYP)
-    ! SMCREF = REFSMC (SOILTYP)
-    ! SMCWLT = WLTSMC (SOILTYP)
+#ifndef _CUDA
+    CSOIL  = CSOIL_DATA
+    BEXP   = BB (SOILTYP)
+    DKSAT  = SATDK (SOILTYP)
+    DWSAT  = SATDW (SOILTYP)
+    F1     = F11 (SOILTYP)
+    PSISAT = SATPSI (SOILTYP)
+    QUARTZ = QTZ (SOILTYP)
+    SMCDRY = DRYSMC (SOILTYP)
+    SMCMAX = MAXSMC (SOILTYP)
+    SMCREF = REFSMC (SOILTYP)
+    SMCWLT = WLTSMC (SOILTYP)
 
-    ! IF(VEGTYP==ISURBAN)THEN
-    !    SMCMAX = 0.45
-    !    SMCREF = 0.42
-    !    SMCWLT = 0.40
-    !    SMCDRY = 0.40
-    !    CSOIL  = 3.E6
-    ! ENDIF
+    IF(VEGTYP==ISURBAN)THEN
+       SMCMAX = 0.45
+       SMCREF = 0.42
+       SMCWLT = 0.40
+       SMCDRY = 0.40
+       CSOIL  = 3.E6
+    ENDIF
 
 ! ----------------------------------------------------------------------
 ! Set-up universal parameters (not dependent on SOILTYP, VEGTYP)
 ! ----------------------------------------------------------------------
-    ! ZBOT   = ZBOT_DATA
-    ! CZIL   = CZIL_DATA
+    ZBOT   = ZBOT_DATA
+    CZIL   = CZIL_DATA
 
-    ! FRZK   = FRZK_DATA
-    ! REFDK  = REFDK_DATA
-    ! REFKDT = REFKDT_DATA
-    ! KDT    = REFKDT * DKSAT / REFDK
-    ! SLOPE  = SLOPE_DATA (SLOPETYP)
+    FRZK   = FRZK_DATA
+    REFDK  = REFDK_DATA
+    REFKDT = REFKDT_DATA
+    KDT    = REFKDT * DKSAT / REFDK
+    SLOPE  = SLOPE_DATA (SLOPETYP)
 
 ! adjust FRZK parameter to actual soil type: FRZK * FRZFACT
 
-    ! if(SOILTYP /= 14) then
-    !   FRZFACT = (SMCMAX / SMCREF) * (0.412 / 0.468)
-    !   FRZX = FRZK * FRZFACT
-    ! end if
+    if(SOILTYP /= 14) then
+      FRZFACT = (SMCMAX / SMCREF) * (0.412 / 0.468)
+      FRZX = FRZK * FRZFACT
+    end if
+#endif
 
 !    write(*,*) FRZK, FRZX, KDT, SLOPE, SLOPETYP
 ! ----------------------------------------------------------------------
@@ -1944,7 +1965,9 @@ contains
     RSMAX = RSMAX_DATA
     RSMIN = RSTBL (VEGTYP)
     HS = HSTBL (VEGTYP)
-    ! NROOT = NROTBL (VEGTYP)
+#ifndef _CUDA
+    NROOT = NROTBL (VEGTYP)
+#endif
 
     IF(VEGTYP==ISURBAN)THEN
        RSMIN=400.0
@@ -1952,7 +1975,14 @@ contains
 
 !    SHDFAC = SHDTBL(VEGTYP)
 !    IF (VEGTYP .eq. BARE) SHDFAC = 0.0
-
+#ifndef _CUDA
+    IF (NROOT .gt. NSOIL) THEN
+       WRITE (*,*) 'Warning: too many root layers'
+       write (*,*) 'NROOT = ', nroot
+       write (*,*) 'NSOIL = ', nSoil
+       call wrf_error_fatal("STOP in Noah-MP")
+    END IF
+#endif
 ! ----------------------------------------------------------------------
 
   END  SUBROUTINE REDPRM
@@ -2000,7 +2030,7 @@ END MODULE NOAHMP_ROUTINES
 ! ==================================================================================================
 
 MODULE MODULE_SF_NOAHMPLSM
-    use nrtype
+    use nr_type
 
   USE NOAHMP_ROUTINES
   USE NOAHMP_GLOBALS

@@ -1,7 +1,7 @@
 module type4ida
 
 ! data types
-USE nrtype
+use nr_type
 USE, intrinsic :: iso_c_binding
 
 ! provide access to the derived types to define the data structures
@@ -32,17 +32,17 @@ type data4ida
   type(model_options),allocatable :: model_decisions(:)              ! model decisions
   type(decisions_device),pointer :: decisions_p
   type(zLookup_device),pointer                   :: lookup_data_p                  ! lookup tables
-  type(type_data_device),pointer                     :: type_data_p                       ! type of vegetation and soil
-  type(attr_data_device),pointer                     :: attr_data_p                       ! spatial attributes
-  type(mpar_data_device),pointer               :: mpar_data_p                       ! model parameters
+  type(var_i_device),pointer                     :: type_data_p                       ! type of vegetation and soil
+  type(var_d_device),pointer                     :: attr_data_p                       ! spatial attributes
+  type(var_dlength_device),pointer               :: mpar_data_p                       ! model parameters
   type(veg_parameters),pointer :: veg_param_p
-  type(forc_data_device),pointer                     :: forc_data_p                       ! model forcing data
-  type(bvar_data_device),pointer               :: bvar_data_p                       ! model variables for the local basin
-  type(prog_data_device),pointer               :: prog_data_p                       ! prognostic variables for a local HRU
-  type(indx_data_device),pointer               :: indx_data_p                       ! indices defining model states and layers
-  type(diag_data_device),pointer               :: diag_data_p                       ! diagnostic variables for a local HRU
-  type(flux_data_device),pointer               :: flux_data_p                       ! model fluxes for a local HRU
-  type(deriv_data_device),pointer               :: deriv_data_p                      ! derivatives in model fluxes w.r.t. relevant state variables
+  type(var_d_device),pointer                     :: forc_data_p                       ! model forcing data
+  type(var_dlength_device),pointer               :: bvar_data_p                       ! model variables for the local basin
+  type(var_dlength_device),pointer               :: prog_data_p                       ! prognostic variables for a local HRU
+  type(var_ilength_device),pointer               :: indx_data_p                       ! indices defining model states and layers
+  type(var_dlength_device),pointer               :: diag_data_p                       ! diagnostic variables for a local HRU
+  type(var_dlength_index_device),pointer         :: flux_data_p                       ! model fluxes for a local HRU
+  type(var_dlength_device),pointer               :: deriv_data_p                      ! derivatives in model fluxes w.r.t. relevant state variables
   real(qp), device,pointer           :: sMul_p(:,:)                         ! state vector multiplier (used in the residual calculations)
   real(rkind), device,pointer        :: dMat_p(:,:)                         ! diagonal of the Jacobian matrix
   real(rkind), allocatable,device        :: fluxVec(:,:)                      ! flux vector

@@ -1,5 +1,5 @@
 MODULE module_sf_noahlsm
-  USE nrtype
+  USE nr_type
   USE module_model_constants
 
 !   REAL(rkind), PARAMETER    :: CP = 1004.5
@@ -42,6 +42,5 @@ MODULE module_sf_noahlsm
         REAL(rkind) ::  LVCOEF_DATA
 
         CHARACTER*256  :: err_message
-        integer, private :: iloc, jloc
 
 END MODULE module_sf_noahlsm

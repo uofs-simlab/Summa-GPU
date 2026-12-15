@@ -23,17 +23,26 @@
 ! (C) Copyright 2009-2010  ---  Dmitri Kavetski and Martyn Clark ---  All rights reserved
 !******************************************************************
 MODULE summaFileManager
-use nrtype
-use globalData,only:localTime,utcTime,ncTime
+use nr_type
 implicit none
 public
+#ifdef _CUDA
+  ! look-up values for the choice of the time zone information (formerly in modelDecisions module)
+  integer(i4b),parameter,public                  :: ncTime=1                          ! time zone information from NetCDF file (timeOffset = longitude/15. - ncTimeOffset)
+  integer(i4b),parameter,public                  :: utcTime=2                         ! all times in UTC (timeOffset = longitude/15. hours)
+  integer(i4b),parameter,public                  :: localTime=3                       ! all times local (timeOffset = 0)
+#endif
 ! summa-wide pathlength
 integer(i4b),parameter       :: summaPathLen=4096
 ! defines the time of the run
 CHARACTER(LEN=summaPathLen)  :: CONTROL_VRS      = 'SUMMA_FILE_MANAGER_V3.0.0'      ! control version
 CHARACTER(LEN=summaPathLen)  :: SIM_START_TM     = '2000-01-01 00:00'               ! simulation start time
 CHARACTER(LEN=summaPathLen)  :: SIM_END_TM       = '2000-01-01 00:00'               ! simulation end time
+#ifdef _CUDA
 integer(i4b)  :: NC_TIME_ZONE     = utcTime                        ! time zone info
+#else
+CHARACTER(LEN=summaPathLen)  :: NC_TIME_ZONE     = 'utcTime'                        ! time zone info
+#endif
 ! defines the path for data files (and default values)
 CHARACTER(LEN=summaPathLen)  :: SETTINGS_PATH    = 'settings/'                      ! settings dir path
 CHARACTER(LEN=summaPathLen)  :: STATE_PATH       = ''                               ! state file / init. cond. dir path (if omitted, defaults 
@@ -106,8 +115,9 @@ subroutine summa_SetTimesDirsAndFiles(summaFileManagerIn,err,message)
     read(charline(iControl),*,iostat=err) option, varEntry
     if (err/=0) then; err=30; message=trim(message)//"error reading charline array"; return; end if
     ! get the index of the control file entry in the data structure
+#ifndef NGEN_ACTIVE
     write(*,'(i4,1x,a)') iControl, trim(option)//': '//trim(varEntry)
-
+#endif
     ! assign entries from control file to module public variables; add checking as needed
     select case(trim(option))
     case('controlVersion' );
@@ -120,12 +130,16 @@ subroutine summa_SetTimesDirsAndFiles(summaFileManagerIn,err,message)
       case('simStartTime'       ); SIM_START_TM = trim(varEntry)                  ! start simulation time
       case('simEndTime'         ); SIM_END_TM = trim(varEntry)                    ! end simulation time
       case('tmZoneInfo'         );                   ! time zone info
+#ifdef _CUDA        
         select case(trim(varEntry))
         case('utcTime'); NC_TIME_ZONE = utcTime
         case('localTime'); NC_TIME_ZONE = localTime
         case('ncTime'); NC_TIME_ZONE = ncTime
         case default; message=trim(message)//'unable to identify option for tmZoneInfo'; err=20; return
         end select
+#else
+      NC_TIME_ZONE = trim(varEntry)                  ! time zone info
+#endif
       case('settingsPath'       ); SETTINGS_PATH = trim(varEntry)                 ! settings directory
       case('forcingPath'        ); FORCING_PATH = trim(varEntry)                  ! input forcing directory
       case('outputPath'         ); OUTPUT_PATH = trim(varEntry)                   ! output directory
