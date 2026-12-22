@@ -249,3 +249,9 @@ else()
 #    target_link_libraries(${EXEC_NAME} summa SUMMA_NOAHMP SUMMA_COMM ${EXT_TARGETS}) # added flags to the link step
 
 endif()
+
+# Optional CAF control of the existing SUMMA-GPU lifecycle.
+option(USE_CAF_ACTORS "Build CUDA actor lifecycle adapters" OFF)
+if(USE_CAF_ACTORS)
+  include("${CMAKE_CURRENT_LIST_DIR}/../actors/CMakeLists.txt")
+endif()

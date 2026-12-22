@@ -1,0 +1,113 @@
+diff --git a/libcaf_cuda/caf/cuda/device.hpp b/libcaf_cuda/caf/cuda/device.hpp
+index 95145bd..b773873 100644
+--- a/libcaf_cuda/caf/cuda/device.hpp
++++ b/libcaf_cuda/caf/cuda/device.hpp
+@@ -51,9 +51,11 @@ class CAF_CUDA_EXPORT device : public caf::ref_counted {
+ public:
+   using device_ptr = caf::intrusive_ptr<device>;
+ 
+-  device(CUdevice device, CUcontext context, const char* name, int id, size_t stream_pool_size = 32)
++  device(CUdevice device, CUcontext context, const char* name, int id,
++         size_t stream_pool_size = 32, bool retained_primary_context = false)
+     : device_(device),
+       context_(context),
++      retained_primary_context_(retained_primary_context),
+       context_lifetime_(
+         std::make_shared<detail::context_lifetime>(context)),
+       id_(id),
+@@ -73,6 +75,7 @@ public:
+   const char* name() const { return name_.c_str(); }
+   CUdevice getDevice() const { return device_; }
+   CUcontext getContext() const { return context_; }
++  bool uses_primary_context() const noexcept { return retained_primary_context_; }
+   int getId() const { return id_; }
+   int getContextId() {return 0;}
+   int getStreamId() {return 0;}
+@@ -1724,6 +1727,7 @@ private:
+ 
+   CUdevice device_;
+   CUcontext context_;
++  bool retained_primary_context_ = false;
+   detail::context_lifetime_ptr context_lifetime_;
+   int id_;
+   std::string name_;
+diff --git a/libcaf_cuda/caf/cuda/platform.hpp b/libcaf_cuda/caf/cuda/platform.hpp
+index ffe77fe..54a43e1 100644
+--- a/libcaf_cuda/caf/cuda/platform.hpp
++++ b/libcaf_cuda/caf/cuda/platform.hpp
+@@ -58,6 +58,9 @@ public:
+     }
+ 
+     device_ptr dev_obj = devices_[device_id];
++    if (dev_obj->uses_primary_context())
++      throw std::logic_error(
++        "Cannot reset a primary context shared with the SUMMA runtime");
+     CUdevice cu_dev = dev_obj->getDevice(); // Get the underlying CUdevice
+ 
+     // Create a new context
+diff --git a/libcaf_cuda/src/device.cpp b/libcaf_cuda/src/device.cpp
+index b6430b3..e24d979 100644
+--- a/libcaf_cuda/src/device.cpp
++++ b/libcaf_cuda/src/device.cpp
+@@ -49,11 +49,17 @@ device::~device() noexcept {
+   context_lifetime_.reset();
+   auto context = context_;
+   context_ = nullptr;
+-  report_teardown_error(cuCtxDestroy(context), "cuCtxDestroy");
++  if (retained_primary_context_)
++    report_teardown_error(cuDevicePrimaryCtxRelease(device_), "cuDevicePrimaryCtxRelease");
++  else
++    report_teardown_error(cuCtxDestroy(context), "cuCtxDestroy");
+ }
+ 
+ void device::reset_context(CUcontext new_context) {
+   std::lock_guard<std::mutex> guard{lifecycle_mutex_};
++  if (retained_primary_context_)
++    throw std::logic_error(
++      "Cannot reset a primary context shared with the SUMMA runtime");
+   if (!new_context)
+     throw std::invalid_argument(
+       "device::reset_context requires a valid CUDA context");
+diff --git a/libcaf_cuda/src/platform.cpp b/libcaf_cuda/src/platform.cpp
+index 889cfae..fe6391f 100644
+--- a/libcaf_cuda/src/platform.cpp
++++ b/libcaf_cuda/src/platform.cpp
+@@ -35,6 +35,8 @@ void platform::shutdown() {
+ platform::platform() {
+   int device_count = 0;
+   CHECK_CUDA(cuDeviceGetCount(&device_count));
++  if (device_count == 0)
++    throw std::runtime_error("No visible CUDA device for SUMMA actor backend");
+   devices_.resize(device_count);
+   contexts_.resize(device_count);
+ 
+@@ -50,20 +52,16 @@ platform::platform() {
+     device_names[i] = name;
+ 
+ 
+-#if CUDA_VERSION >= 13000
+-    {
+-      CUctxCreateParams ctx_params = {};
+-      CHECK_CUDA(cuCtxCreate(&contexts_[i], 
+-                             &ctx_params, 
+-                             CU_CTX_SCHED_AUTO | CU_CTX_MAP_HOST, 
+-                             cuda_device));
++    // SUMMA/NVFortran/SUNDIALS also use the runtime primary context. A separate
++    // driver context loses module allocations when a solver callback selects
++    // the runtime context. Retain/release the shared context; never destroy it.
++    CHECK_CUDA(cuDevicePrimaryCtxRetain(&contexts_[i], cuda_device));
++    try {
++      devices_[i] = make_counted<device>(cuda_device, contexts_[i], name, i, 32, true);
++    } catch (...) {
++      static_cast<void>(cuDevicePrimaryCtxRelease(cuda_device));
++      throw;
+     }
+-#else
+-    CHECK_CUDA(cuCtxCreate(&contexts_[i], 
+-                           CU_CTX_SCHED_AUTO | CU_CTX_MAP_HOST, 
+-                           cuda_device));
+-#endif
+-    devices_[i] = make_counted<device>(cuda_device, contexts_[i], name, i);
+  
+   }
+ 

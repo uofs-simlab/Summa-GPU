@@ -1,0 +1,16 @@
+{
+  "framework_commit": "a9c86961514982d00f7b326907a2830d47bc1bae",
+  "summa_gpu_base": "c5903ec6c35371a3fdad3f409df898390ae71a47",
+  "source_fix_commit": "20c01e67a6d97dceb7ed92b925cf2303ddf24583",
+  "files": {
+    "actor_main.f90": "30d782b0310be03f7b17250d45a0a69ae74768cf118258381ecfd81c452b07b6",
+    "gru_gpu_actor.cpp": "4362eeb75185a2b4e4d8b53b3699fe06360f62da7cabb697382b94f9038813d4",
+    "summa_actor_backend.f90": "05c8901a722acc38921719d1984b206d607c030dce97dc93269b9793129012ce",
+    "caf_context_probe.cpp": "bdb25e238ded8b98d0c657b76c173ff10063927b292d3f0e3d500bd31ff708cb",
+    "caf_primary_context.patch": "78ff7b9143dfb962666a4b4f821f4d047fec4926f6398f5142a8d70f0ae2a415",
+    "grouped_gru/summa_group_backend.f90": "bc886ca7495cae014f6316154cf376a17ab96b83924ef802ab3959c64928021f",
+    "grouped_gru/subset_gru_inputs.cpp": "3005a3eb2054f2bb7fb3bbcae86cb9d65b77570afad2b1918574bac6be3a20ac",
+    "grouped_gru/diagnostic_reductions.cpp": "cfe7ffdc42bb7d0f14f84416500f70c2684b77d66fb33cc8a75fbed012c5fdd1",
+    "multi_gru/gru_actor_pool.cpp": "06278bd15154c26f49bcdbeb598cd6119e1270b2c83f489c20d83b485ed21ef7"
+  }
+}

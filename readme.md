@@ -38,3 +38,10 @@ In addition, an NCAR technical note describes the SUMMA implementation in detail
 
 ## License
 SUMMA is distributed under the GNU Public License Version 3. For details see the file `COPYING` in the SUMMA root directory or visit the [online version](http://www.gnu.org/licenses/gpl-3.0.html).
+
+## CUDA actor integration
+
+The optional [CAF actor adapter](actors/README.md) connects the GPU actor framework
+to SUMMA-GPU. It includes single-GRU and grouped backends, a GPU worker queue,
+and configurable experiment logging. See its README for dependencies, build
+options and the current numerical-validation limits.
