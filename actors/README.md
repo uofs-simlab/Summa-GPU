@@ -166,28 +166,3 @@ Each invocation gets a new output folder with a timestamped summary `.log`,
 events and per-group `run.log`/NetCDF outputs. Failed and unstarted groups remain
 visible in the records. `base` mode requires a separate clean checkout at
 `BASE_REF`; it will not silently run this modified branch as the untouched base.
-
-## Optional reduction policy
-
-The optional `grouped_gru/diagnostic_reductions.cpp` interposes SUNDIALS CUDA
-vector creation to choose fixed-tree reductions. It is a diagnostic policy,
-not a claimed general numerical fix. Build it with
-`-DSUMMA_BUILD_REDUCTION_DIAGNOSTIC=ON` in `actors/tools`, adding the SUNDIALS
-prefix to `CMAKE_PREFIX_PATH`. It remains disabled by default. To use it in the
-range harness, explicitly set `ACTOR_REDUCTION_LIBRARY` to the built `.so` and
-export `SUMMA_REDUCTION_GRID=1`. Record this actor-only policy; do not load it
-into an untouched baseline without declaring that change.
-
-## Offline launcher tests
-
-These checks do not run the model or access GPUs:
-
-```bash
-python3 actors/run/test_bundle.py
-python3 actors/multi_gru/test_pool_scheduler.py build-actor-tools/summa_gpu_actor_pool
-python3 actors/multi_gru/test_pool_scheduler.py build-actor-tools/summa_gpu_group_pool --job-kind group
-```
-
-The last two commands run short host-only fixture processes to test queueing,
-failure reporting, timeout cleanup and cancellation. The GPU numbers in that
-test are assignment labels; it does not initialize CUDA or run model physics.
