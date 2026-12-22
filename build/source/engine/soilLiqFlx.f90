@@ -410,7 +410,9 @@ subroutine update_soilLiqFlx_kernel(nGRU, nSoil,numFluxData,maxSnowLayers, &
   real(rkind),intent(inout),device :: vGn_alpha_(nSoil,nGRU),vGn_n_(nSoil,nGRU),vGn_m(nSoil,nGRU),mpExp(nGRU),theta_mp(nGRU)
   integer(i4b),intent(in),value :: mLayerSatHydCond_start,mLayerSatHydCond_end
   integer(i4b),intent(in),value :: mLayerHydCond_start,mLayerHydCond_end,mLayerSatHydCondMP_start,mLayerSatHydCondMP_end
-  real(rkind),intent(inout),device :: mLayerdTheta_dTk(nSoil+maxSnowLayers,nGRU),dPsiLiq_dTemp(nSoil+maxSnowLayers,nGRU),mLayerdTheta_dPsi(nSoil+maxSnowLayers,nGRU)
+  real(rkind),intent(inout),device :: mLayerdTheta_dTk(nSoil+maxSnowLayers,nGRU)
+  ! These derivatives are allocated for soil only, with no snow-layer padding.
+  real(rkind),intent(inout),device :: dPsiLiq_dTemp(nSoil,nGRU),mLayerdTheta_dPsi(nSoil,nGRU)
 
   logical(lgt),intent(in),value :: firstSplitOper ! flag indicating if desire to compute infiltration
     integer(i4b),intent(in) :: bc_upper ! index defining the type of boundary conditions
@@ -3750,11 +3752,11 @@ SR_IE, SR_SE, dq_dHydStateVec_IE, dq_dHydStateVec_SE, dq_dNrgStateVec_IE, dq_dNr
   dq_dNrg_SE = dq_dNrgStateVec ! ... w.r.t energy state variable (saturation excess component) 
 
    ! dq w.r.t. infiltration only, scalarRainPlusMelt accounted for in computJacob module
-   dq_dHyd(:) = (1._rkind - scalarFrozenArea)&
+   dq_dHyd(1:) = (1._rkind - scalarFrozenArea)&
               & * ( dInfilArea_dWat(:)*min(scalarRainPlusMelt,xMaxInfilRate) + scalarInfilArea*dInfilRate_dWat(:) )&
               & + (-dFrozenArea_dWat(:))*scalarInfilArea*min(scalarRainPlusMelt,xMaxInfilRate)
    ! energy state variable is temperature (transformed outside soilLiqFlx_module if needed)
-   dq_dNrg(:) = (1._rkind - scalarFrozenArea)&
+   dq_dNrg(1:) = (1._rkind - scalarFrozenArea)&
               & * ( dInfilArea_dTk(:) *min(scalarRainPlusMelt,xMaxInfilRate) + scalarInfilArea*dInfilRate_dTk(:)  )&
               & + (-dFrozenArea_dTk(:)) *scalarInfilArea*min(scalarRainPlusMelt,xMaxInfilRate)
    ! compute infiltration excess (IE) and saturation excess (SE) components
@@ -3763,10 +3765,10 @@ SR_IE, SR_SE, dq_dHydStateVec_IE, dq_dHydStateVec_SE, dq_dNrgStateVec_IE, dq_dNr
     ! SR_SE    = RPM * (1 - InfilArea_unfrozen) ! (rain plus melt) * (saturated area)
     ! Infil_SE = RPM - SR_SE = RPM * (1 - A_frozen) * InfilArea ! infiltration if SE occurs alone
     ! SE infiltration derivatives (RPM derivative is zero in soil layers): 
-    dq_dHyd_SE(:) = (1._rkind - scalarFrozenArea)&
+    dq_dHyd_SE(1:) = (1._rkind - scalarFrozenArea)&
                   & * ( dInfilArea_dWat(:)*scalarRainPlusMelt )&
                   & + (-dFrozenArea_dWat(:))*scalarInfilArea*scalarRainPlusMelt
-    dq_dNrg_SE(:) = (1._rkind - scalarFrozenArea)&
+    dq_dNrg_SE(1:) = (1._rkind - scalarFrozenArea)&
                   & * ( dInfilArea_dTk(:) *scalarRainPlusMelt )&
                   & + (-dFrozenArea_dTk(:)) *scalarInfilArea*scalarRainPlusMelt
     ! * infiltration excess surface runoff *

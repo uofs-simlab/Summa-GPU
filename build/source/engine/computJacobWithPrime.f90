@@ -380,7 +380,9 @@ attributes(global)subroutine computJacobWithPrime_kernel(nGRU,maxSnowLayers,nBas
   real(rkind),intent(in) :: scalarCanopyTempPrime(nGRU), dCm_dTkCanopy(nGRU), scalarCanopyWatPrime(nGRU)
   real(rkind),intent(in) :: canopyDepth(nGRU), d2Theta_dTkCanopy2(nGRU), dFracLiqVeg_dTkCanopy(nGRU)
   real(rkind),intent(in) :: mLayerVolHtCapBulk(nSoil+maxSnowLayers+1,nGRU), mLayerdTheta_dTk(nSoil+maxSnowLayers,nGRU)
-  real(rkind),intent(in) :: dVolHtCapBulk_dTk(nSoil+maxSnowLayers+1,nGRU), mLayerTempPrime(nSoil+maxSnowLayers+1,nGRU)
+  ! Derivative storage uses nLayers; the state-prime storage includes a padding row.
+  real(rkind),intent(in) :: dVolHtCapBulk_dTk(nSoil+maxSnowLayers,nGRU)
+  real(rkind),intent(in) :: mLayerTempPrime(nSoil+maxSnowLayers+1,nGRU)
   real(rkind),intent(in) :: dCm_dTk(nSoil+maxSnowLayers,nGRU), dFracLiqWat_dTk(nSoil+maxSnowLayers,nGRU)
   real(rkind),intent(in) :: mLayerVolFracWatPrime(nSoil+maxSnowLayers+1,nGRU), mLayerd2Theta_dTk2(nSoil,nGRU)
   real(rkind),intent(in) :: dVolTot_dPsi0(nSoil,nGRU), d2VolTot_dPsi02(nSoil,nGRU), dCompress_dPsi(nSoil,nGRU)

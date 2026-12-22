@@ -70,6 +70,7 @@ contains
  ! * desired modules
  ! ---------------------------------------------------------------------------------------
  USE nrtype                                                  ! variable types, etc.
+ USE cudafor,only:cudaGetLastError,cudaDeviceSynchronize,cudaGetErrorString,cudaSuccess
  USE summa_type, only:summa1_type_dec                        ! master summa data type
  ! subroutines and functions
  use time_utils_module,only:elapsedSec                       ! calculate the elapsed time
@@ -80,7 +81,7 @@ contains
  USE paramCheck_module,only:paramCheck                       ! module to check consistency of model parameters
  USE pOverwrite_module,only:pOverwrite                       ! module to overwrite default parameter values with info from the Noah tables
  USE read_param_module,only:read_param                       ! module to read model parameter sets
- USE enthalpyTemp_module,only:T2H_lookup_snWat               ! module to calculate a look-up table for the snow temperature-enthalpy conversion
+ USE enthalpyTemp_module,only:nlook_snow=>nlook             ! snow lookup workspace size
  USE enthalpyTemp_module,only:T2L_lookup_soil                ! module to calculate a look-up table for the soil temperature-enthalpy conversion
  USE var_derive_module,only:fracFuture                       ! module to calculate the fraction of runoff in future time steps (time delay histogram)
  USE module_sf_noahmplsm,only:read_mp_veg_parameters         ! module to read NOAH vegetation tables
@@ -130,6 +131,9 @@ use initialize_device
  
 !  type(bvar_data_device) :: bvarStruct_d
  real(rkind),device,allocatable :: greenVegFrac_monthly_d(:)
+ real(rkind),device,allocatable :: snow_lookup_work(:,:)
+ real(rkind),device,allocatable :: soil_lookup_work(:,:,:)
+ integer :: cuda_status,workspace_status
  integer(i4b) :: soilTypeIndex, vegTypeIndex
    type(dim3) :: blocks,threads
     threads = dim3(128,1,1)
@@ -328,17 +332,39 @@ use initialize_device
  end do ! GRU
 
  greenVegFrac_monthly_d = greenVegFrac_monthly
+ ! Only GRU 1 constructs the shared snow lookup table. Keep its scratch space
+ ! in an explicit allocation rather than reserving a large stack per thread.
+ allocate(snow_lookup_work(nlook_snow,8),stat=workspace_status)
+ if(workspace_status/=0)then
+  err=20; message=trim(message)//'unable to allocate snow lookup device workspace'; return
+ endif
+ ! Each GRU needs independent interpolation scratch space for its soil tables.
+ allocate(soil_lookup_work(size(lookupStruct%temperature,1),5,nGRU),stat=workspace_status)
+ if(workspace_status/=0)then
+  deallocate(snow_lookup_work)
+  err=20; message=trim(message)//'unable to allocate soil lookup device workspace'; return
+ endif
  call paramSetup_kernel<<<blocks,threads>>>(nGRU,model_decisions(iLookDECISIONS%LAI_method)%iDecision,model_decisions(iLookDECISIONS%snowLayers)%iDecision,model_decisions(iLookDECISIONS%subRouting)%iDecision,needLookup_soil,bvarStruct%basin__totalArea,attrStruct%HRUarea,&
 typeStruct%vegTypeIndex,&
 mparStruct%heightCanopyTop_,mparStruct%heightCanopyBottom_,mparStruct%winterSAI_,mparStruct%summerLAI_,greenVegFrac_monthly_d,&
 summa1_struc%veg_param%HVT_,summa1_struc%veg_param%HVB_,summa1_struc%veg_param%SAIM_,summa1_struc%veg_param%LAIM_,&
 mparStruct%snowfrz_scale_,mparStruct%theta_sat_,mparStruct%theta_res_,mparStruct%vGn_alpha_,mparStruct%vGn_n_,lookupStruct%temperature,lookupStruct%psiLiq_int,lookupStruct%deriv2,gru_struc(1)%hruInfo(1)%nSoil,&
-lookupStruct%h_lookup,lookupStruct%t_lookup,&
+lookupStruct%h_lookup,lookupStruct%t_lookup,snow_lookup_work,soil_lookup_work,&
 mparStruct%critSoilTranspire_,mparStruct%critSoilWilting_,mparStruct%fieldCapacity_,mparStruct%zMax_,mparStruct%zMin_,&
  mparStruct%zminLayer1_,mparStruct%zminLayer2_,mparStruct%zminLayer3_,mparStruct%zminLayer4_,mparStruct%zminLayer5_,&
  mparStruct%zmaxLayer1_lower_,mparStruct%zmaxLayer2_lower_,mparStruct%zmaxLayer3_lower_,mparStruct%zmaxLayer4_lower_,&
  mparStruct%zmaxLayer1_upper_,mparStruct%zmaxLayer2_upper_,mparStruct%zmaxLayer3_upper_,mparStruct%zmaxLayer4_upper_,&
  bparStruct%routingGammaScale,bparStruct%routingGammaShape,bvarStruct%routingRunoffFuture,bvarStruct%routingFractionFuture,data_step)
+ ! Surface launch failures here instead of continuing with uninitialized data.
+ cuda_status=cudaGetLastError()
+ if(cuda_status==cudaSuccess) cuda_status=cudaDeviceSynchronize()
+ deallocate(snow_lookup_work,soil_lookup_work,stat=workspace_status)
+ if(cuda_status/=cudaSuccess)then
+  err=20; message=trim(message)//'paramSetup_kernel: '//trim(cudaGetErrorString(cuda_status)); return
+ endif
+ if(workspace_status/=0)then
+  err=20; message=trim(message)//'unable to release lookup device workspace'; return
+ endif
  ! identify the end of the initialization
  call date_and_time(values=endSetup)
 
@@ -355,7 +381,7 @@ attributes(global) subroutine paramSetup_kernel(nGRU,LAI_method,snowLayers,subRo
 vegTypeIndex_,&
 heightCanopyTop,heightCanopyBottom,winterSAI,summerLAI,greenVegFrac_monthly,&
 HVT,HVB,SAIM,LAIM,&
-snowfrz_scale_,theta_sat_,theta_res_,vGn_alpha_,vGn_n_,temperature,psiLiq_int,deriv2,nSoil,h_lookup,t_lookup,&
+snowfrz_scale_,theta_sat_,theta_res_,vGn_alpha_,vGn_n_,temperature,psiLiq_int,deriv2,nSoil,h_lookup,t_lookup,snow_lookup_work,soil_lookup_work,&
 critSoilTranspire_,critSoilWilting_,fieldCapacity_,zMax,zMin,&
  zminLayer1,zminLayer2,zminLayer3,zminLayer4,zminLayer5,&
  zmaxLayer1_lower,zmaxLayer2_lower,zmaxLayer3_lower,zmaxLayer4_lower,&
@@ -363,7 +389,7 @@ critSoilTranspire_,critSoilWilting_,fieldCapacity_,zMax,zMin,&
  routingGammaScale,routingGammaShape,routingRunoffFuture,routingFractionFuture,data_step)
  USE nrtype                                                  ! variable types, etc.
  USE enthalpyTemp_module,only:T2L_lookup_soil_device                ! module to calculate a look-up table for the soil temperature-enthalpy conversion
- USE enthalpyTemp_module,only:T2H_lookup_snWat               ! module to calculate a look-up table for the snow temperature-enthalpy conversion
+ USE enthalpyTemp_module,only:T2H_lookup_snWat,nlook_snow=>nlook
  USE paramCheck_module,only:paramCheck_device                       ! module to check consistency of model parameters
  USE var_derive_module,only:fracFuture                       ! module to calculate the fraction of runoff in future time steps (time delay histogram)
 
@@ -378,6 +404,7 @@ critSoilTranspire_,critSoilWilting_,fieldCapacity_,zMax,zMin,&
  real(rkind) :: snowfrz_scale_(:),theta_sat_(:,:),theta_res_(:,:),vGn_alpha_(:,:),vGn_n_(:,:)
  real(rkind) :: temperature(:,:,:), psiLiq_int(:,:,:), deriv2(:,:,:)
  real(rkind) :: h_lookup(:), t_lookup(:)
+ real(rkind),intent(inout) :: snow_lookup_work(nlook_snow,8),soil_lookup_work(:,:,:)
  real(rkind) :: critSoilTranspire_(:),critSoilWilting_(:),fieldCapacity_(:)
  integer(i4b),intent(in),value :: nSoil
   real(rkind) :: zMax(:),zMin(:)
@@ -413,14 +440,14 @@ critSoilTranspire_,critSoilWilting_,fieldCapacity_,zMax,zMin,&
    ! NOTE1: might be able to make this more efficient by only doing this for the HRUs that have snow
    ! NOTE2: H is the mixture enthalpy of snow liquid and ice
    call T2H_lookup_snWat(snowfrz_scale_(iGRU),                     &  ! intent(in):    parameter data structure
-                           h_lookup,t_lookup)
+                           h_lookup,t_lookup,snow_lookup_work(:,1),snow_lookup_work(:,2),snow_lookup_work(:,3),snow_lookup_work(:,4:8))
   end if
 
    ! calculate a lookup table for the temperature-enthalpy conversion of soil 
    ! NOTE: L is the integral of soil Clapeyron equation liquid water matric potential from temperature
    !       multiply by Cp_liq*iden_water to get temperature component of enthalpy
    if(needLookup_soil)then
-    call T2L_lookup_soil_device(snowfrz_scale_(iGRU),theta_sat_(:,iGRU),theta_res_(:,iGRU),vGn_alpha_(:,iGRU),vGn_n_(:,iGRU),temperature(:,:,iGRU),psiLiq_int(:,:,iGRU),deriv2(:,:,iGRU),nSoil)
+    call T2L_lookup_soil_device(snowfrz_scale_(iGRU),theta_sat_(:,iGRU),theta_res_(:,iGRU),vGn_alpha_(:,iGRU),vGn_n_(:,iGRU),temperature(:,:,iGRU),psiLiq_int(:,:,iGRU),deriv2(:,:,iGRU),nSoil,soil_lookup_work(:,:,iGRU))
    endif
 
     ! overwrite the vegetation height

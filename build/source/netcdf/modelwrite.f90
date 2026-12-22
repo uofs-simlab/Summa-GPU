@@ -322,6 +322,8 @@ contains
       call get_device_forc_data(dat,iVar,iGRU,output_rkind)
       err = nf90_put_var(ncid(iFreq),ncVarID,(/output_rkind(iGRU)/),start=(/outputTimestep(iFreq)/),count=(/1/))
       call netcdf_err(err,message); if (err/=0) return
+      ! Time has no spatial dimension; do not write it again as a GRU vector.
+      cycle
      class default; err=20; message=trim(message)//'time variable must be of type gru_hru_double (forcing data structure)'; return
     end select
    end if  ! id time

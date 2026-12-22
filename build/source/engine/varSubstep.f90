@@ -1301,6 +1301,8 @@ attributes(device) subroutine checkBalances(computNrgBalance,computMassBalance, 
 
         ! get index of the control volume within the domain
         ixSubset       = ixNrgOnly(iState)             ! index within the state subset
+        ! GPU columns share a padded index array; trailing entries are not states.
+        if(ixSubset==integerMissing) cycle
         ixFullVector   = ixSubset    ! index within full state vector
         ixControlIndex = ixControlVolume(ixFullVector) ! index within a given domain
 

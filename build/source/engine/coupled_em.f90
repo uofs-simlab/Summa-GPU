@@ -861,10 +861,8 @@ flux_data%ixILayerLiqFluxSnow_start,flux_data%ixILayerLiqFluxSnow_end,flux_data%
   indx_data%nLayers, decisions%groundwatr)
   err = cudaDeviceSynchronize()
 
-      if(do_outer)then
-        deallocate(innerBalanceLayerNrg)
-        deallocate(innerBalanceLayerMass)
-      endif
+      ! Balance work arrays are reused by later outer substeps.
+      ! Keep them until all kernels for this data timestep have completed.
 
       ! increment sub-step accepted step
       dt_solvInner = dt_solvInner + dt_sub
@@ -952,6 +950,8 @@ flux_data%ixILayerLiqFluxSnow_start,flux_data%ixILayerLiqFluxSnow_end,flux_data%
 
 tooMuchSublim = tooMuchSublim_d(1)
 
+    deallocate(innerBalanceLayerNrg)
+    deallocate(innerBalanceLayerMass)
     deallocate(innerSoilCompress)
     deallocate(meanSoilCompress)
 

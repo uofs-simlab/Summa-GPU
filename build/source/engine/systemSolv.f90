@@ -248,9 +248,10 @@ subroutine systemSolv(&
   logical(lgt)                    :: firstSplitOper0               ! flag to indicate if we are processing the first flux call in a splitting operation, changed inside eval8summaWithPrime
   real(rkind),device                     :: scalarCanopyTempPrime(nGRU)         ! prime value for temperature of the vegetation canopy (K s-1)
   real(rkind),device                     :: scalarCanopyWatPrime(nGRU)          ! prime value for total water content of the vegetation canopy (kg m-2 s-1)
-  real(rkind),device                     :: mLayerTempPrime(indx_data%nSoil+maxSnowLayers,nGRU)      ! prime vector of temperature of each snow and soil layer (K s-1)
+  ! Match the padded leading dimension used by the IDA evaluation kernels.
+  real(rkind),device                     :: mLayerTempPrime(indx_data%nSoil+maxSnowLayers+1,nGRU)      ! prime vector of temperature of each snow and soil layer (K s-1)
   real(rkind),device, allocatable        :: mLayerMatricHeadPrime(:,:)      ! prime vector of matric head of each snow and soil layer (m s-1)
-  real(rkind),device                     :: mLayerVolFracWatPrime(indx_data%nSoil+maxSnowLayers,nGRU)! prime vector of volumetric total water content of each snow and soil layer (s-1)
+  real(rkind),device                     :: mLayerVolFracWatPrime(indx_data%nSoil+maxSnowLayers+1,nGRU)! prime vector of volumetric total water content of each snow and soil layer (s-1)
   ! kinsol and homegrown solver variables
   real(rkind),device                     :: fScale(nState,nGRU)                ! characteristic scale of the function evaluations (mixed units)
   real(rkind),device                     :: xScale(nState,nGRU)                ! characteristic scale of the state vector (mixed units)

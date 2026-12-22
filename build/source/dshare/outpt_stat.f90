@@ -1214,7 +1214,6 @@ integer(i4b) :: statIndex_scalarNetRadiation(:)
 integer(i4b) :: iGRU, err
  iGRU = (blockidx%x-1) * blockdim%x + threadidx%x
  if (iGRU .gt. nGRU) return
-return
 call calc_stats_d_real(data_step,statIndex_scalarCanairNetNrgFlux, stat_scalarCanairNetNrgFlux(:,iGRU), data(ixScalarCanairNetNrgFlux,iGRU), resetStats,finalizeStats,statCounter,err)
 call calc_stats_d_real(data_step,statIndex_scalarCanopyNetNrgFlux, stat_scalarCanopyNetNrgFlux(:,iGRU), data(ixScalarCanopyNetNrgFlux,iGRU), resetStats,finalizeStats,statCounter,err)
 call calc_stats_d_real(data_step,statIndex_scalarGroundNetNrgFlux, stat_scalarGroundNetNrgFlux(:,iGRU), data(ixScalarGroundNetNrgFlux,iGRU), resetStats,finalizeStats,statCounter,err)

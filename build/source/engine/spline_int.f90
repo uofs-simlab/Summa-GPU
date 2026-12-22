@@ -3,6 +3,7 @@ USE nrtype
 implicit none
 private
 public::spline
+public::spline_workspace
 public::splint
 contains
 
@@ -10,6 +11,14 @@ contains
  ! new subroutine: spline
  ! *************************************************************
  attributes(host,device) SUBROUTINE spline(x,y,yp1,ypn,y2)
+ ! Preserve the original interface for callers that do not supply scratch space.
+ real(rkind),intent(in) :: x(:),y(:),yp1,ypn
+ real(rkind),intent(out) :: y2(:)
+ real(rkind) :: a(size(x)),b(size(x)),c(size(x)),r(size(x)),gam(size(x))
+ call spline_workspace(x,y,yp1,ypn,y2,a,b,c,r,gam)
+ END SUBROUTINE spline
+
+ attributes(host,device) SUBROUTINE spline_workspace(x,y,yp1,ypn,y2,a,b,c,r,gam)
  ! computes 2nd derivatives of the interpolating function at tabulated points
  IMPLICIT NONE
  ! dummy variables
@@ -22,7 +31,7 @@ contains
 !  character(len=128) :: cmessage
  integer(i4b) :: i
  INTEGER(I4B) :: n
- real(rkind), DIMENSION(size(x)) :: a,b,c,r
+ real(rkind), DIMENSION(:), INTENT(OUT) :: a,b,c,r,gam
  ! initialize error control
 !  err=0!; message="f-spline/"
  ! check that the size of the vectors match
@@ -56,9 +65,9 @@ contains
   r(n)=(-3.0_rkind/(x(n)-x(n-1)))*((y(n)-y(n-1))/(x(n)-x(n-1))-ypn)
   a(n)=0.5
  end if
- call tridag(a(2:n),b(1:n),c(1:n-1),r(1:n),y2(1:n))
+ call tridag(a(2:n),b(1:n),c(1:n-1),r(1:n),y2(1:n),gam(1:n))
 !  if (err/=0) message=trim(message)//trim(cmessage); return
- END SUBROUTINE spline
+ END SUBROUTINE spline_workspace
 
  ! *************************************************************
  ! new subroutine: splint and local derivative with x
@@ -128,13 +137,13 @@ contains
  ! *************************************************************
  ! new subroutine: tridag
  ! *************************************************************
- attributes(host,device) SUBROUTINE tridag(a,b,c,r,u)
+ attributes(host,device) SUBROUTINE tridag(a,b,c,r,u,gam)
  IMPLICIT NONE
  ! dummy variables
  real(rkind), DIMENSION(:), INTENT(IN) :: a,b,c,r
  real(rkind), DIMENSION(:), INTENT(OUT) :: u
  ! local variables
- real(rkind), DIMENSION(size(b)) :: gam
+ real(rkind), DIMENSION(:), INTENT(OUT) :: gam
  INTEGER(I4B) :: n,j
  real(rkind) :: bet
  ! initialize error control

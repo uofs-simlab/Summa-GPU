@@ -87,24 +87,24 @@ contains
 !                                     appropriate when no dry mass, as in snow
 ! ************************************************************************************************************************
 attributes(device) subroutine T2H_lookup_snWat(snowfrz_scale,                     &  ! intent(in):    parameter data structure
-                           h_lookup,t_lookup)
+                           h_lookup,t_lookup,Tk,Hy,H2,spline_work)
   ! -------------------------------------------------------------------------------------------------------------------------
   ! downwind routines 
   USE nr_utility_module,only:arth                       ! use to build vectors with regular increments
-  USE spline_int_module,only:spline,splint              ! use for cubic spline interpolation
+  USE spline_int_module,only:spline_workspace,splint    ! use for cubic spline interpolation
   implicit none
   ! -------------------------------------------------------------------------------------------------------------------------
   ! declare dummy variables
   real(rkind) :: snowfrz_scale
   integer(i4b)      :: err                  ! error code
   real(rkind) :: h_lookup(:), t_lookup(:)
+  ! Caller-owned device workspace avoids three large per-thread stack arrays.
+  real(rkind),intent(out) :: Tk(nlook),Hy(nlook),H2(nlook)
+  real(rkind),intent(out) :: spline_work(nlook,5)
   ! declare local variables
   real(rkind),parameter         :: T_start=260.0_rkind  ! start temperature value where all liquid water is assumed frozen (K)
   real(rkind)                   :: T_incr,H_incr        ! temperature/enthalpy increments
-  real(rkind),dimension(nlook)  :: Tk                   ! initial temperature vector
-  real(rkind),dimension(nlook)  :: Hy                   ! initial enthalpy vector
   real(rkind),parameter         :: waterWght=1._rkind   ! weight applied to total water (kg m-3) --- cancels out
-  real(rkind),dimension(nlook)  :: H2                   ! 2nd derivatives of the interpolating function at tabulated points
   real(rkind)                   :: dT                   ! derivative of temperature with enthalpy at H_lookup
   integer(i4b)                  :: ilook                ! loop through lookup table
   ! -------------------------------------------------------------------------------------------------------------------------
@@ -128,7 +128,8 @@ attributes(device) subroutine T2H_lookup_snWat(snowfrz_scale,                   
     end do
 
     ! use cubic spline interpolation to obtain temperature values at the desired values of enthalpy
-    call spline(Hy,Tk,1.e30_rkind,1.e30_rkind,H2)  ! get the second derivatives
+    call spline_workspace(Hy,Tk,1.e30_rkind,1.e30_rkind,H2, &
+        spline_work(:,1),spline_work(:,2),spline_work(:,3),spline_work(:,4),spline_work(:,5))
 
     do ilook=1,nlook
       call splint(Hy,Tk,H2,H_lookup(ilook),T_lookup(ilook),dT,err)
@@ -265,14 +266,15 @@ subroutine T2L_lookup_soil(nSoil,                         &  ! intent(in):    nu
   end do  ! (looping through soil layers)
 end subroutine T2L_lookup_soil
 
-attributes(device) subroutine T2L_lookup_soil_device(snowfrz_scale,theta_sat_,theta_res_,vGn_alpha_,vGn_n_,temperature,psiLiq_int,deriv2,nSoil)
-  USE spline_int_module,only:spline,splint              ! use for cubic spline interpolation
+attributes(device) subroutine T2L_lookup_soil_device(snowfrz_scale,theta_sat_,theta_res_,vGn_alpha_,vGn_n_,temperature,psiLiq_int,deriv2,nSoil,spline_work)
+  USE spline_int_module,only:spline_workspace           ! use for cubic spline interpolation
   USE soil_utils_module,only:volFracLiq                 ! use to compute the volumetric fraction of liquid water
 
   real(rkind),intent(inout) :: snowfrz_scale
   real(rkind),intent(inout) :: theta_sat_(:),theta_res_(:),vGn_alpha_(:),vGn_n_(:)
   real(rkind),intent(inout) :: temperature(:,:),psiLiq_int(:,:),deriv2(:,:)
   integer(i4b),intent(inout) :: nSoil
+  real(rkind),intent(out) :: spline_work(:,:)
 
   integer(i4b),parameter        :: nLook=500            ! number of elements in the lookup table
   integer(i4b),parameter        :: nIntegr8=500       ! number of points used in the numerical integration
@@ -355,7 +357,8 @@ attributes(device) subroutine T2L_lookup_soil_device(snowfrz_scale,theta_sat_,th
       end do  ! loop through lookup table
 
       ! use cubic spline interpolation to obtain integral values at the desired values of temperature
-      call spline(temperature(:,iSoil),psiLiq_int(:,iSoil),1.e30_rkind,1.e30_rkind,deriv2(:,iSoil))  ! get the second derivatives
+      call spline_workspace(temperature(:,iSoil),psiLiq_int(:,iSoil),1.e30_rkind,1.e30_rkind,deriv2(:,iSoil), &
+          spline_work(:,1),spline_work(:,2),spline_work(:,3),spline_work(:,4),spline_work(:,5))
 
     ! end asssociation to variables in the data structures
     ! end associate

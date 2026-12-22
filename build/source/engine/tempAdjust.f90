@@ -239,7 +239,6 @@ contains
  ! end association to variables in the data structure
 !  end associate
 
- contains
 
 
 
