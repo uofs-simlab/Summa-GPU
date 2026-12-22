@@ -167,20 +167,7 @@ events and per-group `run.log`/NetCDF outputs. Failed and unstarted groups remai
 visible in the records. `base` mode requires a separate clean checkout at
 `BASE_REF`; it will not silently run this modified branch as the untouched base.
 
-## Numerical checks and limitations
-
-The runner checks execution, GRU IDs, time coverage and defined saved values.
-Those checks do **not** establish scientific accuracy, water/energy conservation
-or speedup. CPU and GPU implementations use different solver execution
-arrangements. An untouched-paper baseline also lacks this branch's source
-corrections, so its timing difference does not isolate actor overhead.
-
-Development checks included exact small actor/standalone GPU comparisons,
-component tests, and GPU memory checks. Larger grouped tests exposed memory
-and repeatability problems; corrections and diagnostics improved specific
-cases, but full continental/five-year CPU/GPU accuracy is not established.
-Changing group size can change a shared adaptive solver's trajectory. Keep
-group boundaries, input hashes and reduction policy in comparisons.
+## Optional reduction policy
 
 The optional `grouped_gru/diagnostic_reductions.cpp` interposes SUNDIALS CUDA
 vector creation to choose fixed-tree reductions. It is a diagnostic policy,
@@ -191,7 +178,9 @@ range harness, explicitly set `ACTOR_REDUCTION_LIBRARY` to the built `.so` and
 export `SUMMA_REDUCTION_GRID=1`. Record this actor-only policy; do not load it
 into an untouched baseline without declaring that change.
 
-Offline launcher checks (no model runs or GPU access):
+## Offline launcher tests
+
+These checks do not run the model or access GPUs:
 
 ```bash
 python3 actors/run/test_bundle.py
